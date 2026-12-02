@@ -892,6 +892,25 @@ button.status:active { opacity: .7; }
 .screen.has-fab { padding-bottom: calc(var(--safe-bottom) + 170px); }
 
 /* ---------- подарок другу: прогресс как в игре — четыре места для друзей и награда в конце ---------- */
+/* «Подарить близкому» под кругом дней: подарок в кнопке мягко покачивается раз в несколько секунд — заметно, но не навязчиво */
+.gift-cta { display: flex; justify-content: center; margin-top: 14px; animation: cpIn .6s var(--ease) .35s both; }
+.pill.gift-btn { width: auto; height: 44px; padding: 0 18px 0 14px; gap: 9px; font-size: 15px; border: 1px solid rgba(184, 243, 60, .28);
+  box-shadow: 0 0 22px rgba(184, 243, 60, .12); }
+.gift-btn .gb-ic { display: grid; place-items: center; color: var(--accent); filter: drop-shadow(0 0 6px rgba(184, 243, 60, .55)); animation: gbWiggle 4.5s ease-in-out 1.2s infinite; transform-origin: 50% 80%; }
+@keyframes gbWiggle { 0%, 82%, 100% { transform: none; } 86% { transform: rotate(-12deg) scale(1.08); } 90% { transform: rotate(10deg) scale(1.08); } 94% { transform: rotate(-6deg); } }
+/* окно «Подарить близкому»: большой подарок со свечением, одна строка, «Отправить» */
+.gq { text-align: center; padding-top: 6px; }
+.gq-ic { position: relative; width: 92px; height: 92px; margin: 4px auto 16px; border-radius: 50%; display: grid; place-items: center; color: var(--accent);
+  background: radial-gradient(circle, rgba(184, 243, 60, .16), rgba(184, 243, 60, .03) 70%); border: 1px solid rgba(184, 243, 60, .25);
+  animation: gqIn .7s var(--ease) both; }
+.gq-ic svg.i { width: 42px; height: 42px; stroke-width: 1.6; filter: drop-shadow(0 0 10px rgba(184, 243, 60, .6)); animation: gbWiggle 3.6s ease-in-out .9s infinite; transform-origin: 50% 80%; }
+.gq-halo { position: absolute; inset: -10px; border-radius: 50%; border: 1px solid rgba(184, 243, 60, .18); animation: gqHalo 2.8s ease-out infinite; }
+@keyframes gqIn { from { opacity: 0; transform: scale(.7) rotate(-8deg); } }
+@keyframes gqHalo { from { opacity: .9; transform: scale(.85); } to { opacity: 0; transform: scale(1.25); } }
+.gq h2 { margin: 0 0 6px; }
+.gq-t { margin: 0 auto; max-width: 300px; color: var(--text); font-size: 16px; line-height: 1.4; }
+.gq-b { margin: 8px 0 0; color: var(--accent); font-size: 14px; font-weight: 600; }
+.gq-more { display: block; margin: 14px auto 0; font-size: 14px; }
 .gift { display: block; width: 100%; text-align: left; padding: 14px 14px 16px; background: var(--surface); border: 1px solid var(--line);
   border-radius: var(--r-card); position: relative; overflow: hidden; transition: transform .18s var(--ease); }
 .gift::before { content: ""; position: absolute; top: -60%; right: -25%; width: 75%; height: 160%; pointer-events: none;
@@ -1569,6 +1588,14 @@ body.am-rec #guide { max-width: none !important; margin: 0 !important; }   /* з
 .ap-ru.on { color: var(--accent); filter: drop-shadow(0 0 5px rgba(184, 243, 60, .45)); }
 #dock .ap-pw { transition: background .35s var(--ease), color .35s var(--ease), box-shadow .35s var(--ease); }
 #dock .ap-pw.dark { box-shadow: 0 10px 34px rgba(0, 0, 0, .35); }
+/* состояние VPN — на самой кнопке: включён — значок питания светится лаймом и «дышит»; сервер молчит — янтарный */
+#dock .ap-pw.on { border: 1px solid rgba(184, 243, 60, .3); box-shadow: 0 0 30px rgba(184, 243, 60, .16), 0 10px 34px rgba(0, 0, 0, .35); }
+#dock .ap-pw .pw-ic { display: grid; place-items: center; }
+#dock .ap-pw.on .pw-ic { color: var(--accent); filter: drop-shadow(0 0 7px rgba(184, 243, 60, .7)); animation: pwBreath 2.6s ease-in-out infinite; }
+#dock .ap-pw.quiet { border: 1px solid rgba(255, 178, 63, .3); }
+#dock .ap-pw.quiet .pw-ic { color: var(--warn); filter: drop-shadow(0 0 7px rgba(255, 178, 63, .6)); }
+#dock .ap-pw .pw-t { margin-left: 4px; font-variant-numeric: tabular-nums; }
+@keyframes pwBreath { 50% { filter: drop-shadow(0 0 2px rgba(184, 243, 60, .3)); opacity: .8; } }
 .ap-adm { margin-top: 18px; }
 .ap-adm .row small .dot-s { vertical-align: 1px; }
 .ap-out { margin-top: 26px; }

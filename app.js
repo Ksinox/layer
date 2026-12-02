@@ -766,7 +766,7 @@ function scrHome(el) {
   const top = `<div class="nav"><div class="brand">${srvIc(clientGlow())}${brandWm(server.name)}</div><span class="nav-r"><span class="chip">${flag(server.country)}${esc(countryName(server))}</span>${ntOn() ? bellHtml() : ''}</span></div>`;
   if (st === 'new') return APP ? appHomeNew(el, top) : homeNew(el, top);
   if (st === 'pending') return homePending(el, top);
-  el.innerHTML = top + heroBlock(st) + liveLine(st) + alertCard(st) + devicesBlock(st) + extrasBlock(st);
+  el.innerHTML = top + heroBlock(st) + giftCta(st) + alertCard(st) + devicesBlock(st) + extrasBlock(st);   // без плашек-статусов (решение владельца)
   animateRings(el);
   const soon = st === 'ok' && !sub.unlim && sub.days_left <= 7;
   if (st === 'fresh') dock(`<button class="pill" data-act="flow-start">${ic('bolt', 's')}Подключить VPN</button>`);
@@ -823,15 +823,6 @@ function splitIssue() {
   return split.seen ? '' : 'new';
 }
 /* Работает ли VPN — по данным сервера: когда каждый ключ последний раз был в сети */
-function liveLine(st) {
-  if (st === 'expired' || st === 'off') return '';
-  const devs = S.me.sub.devices, on = devs.filter(d => devSt(d) === 'on'), last = devs.filter(d => d.used).sort((a, b) => b.last - a.last)[0];
-  let cls = '', tx;
-  if (st === 'fresh') tx = 'VPN ещё не подключён';   // без тревоги: оплачено, осталось нажать «Подключить»
-  else if (on.length) { cls = 'on'; tx = 'VPN работает · ' + (on.length === 1 ? esc(on[0].name) + ' в сети' : `в сети ${on.length} ${devW(on.length)}`); }
-  else tx = last && last.last ? `VPN настроен · ${esc(last.name)} в сети ${ago(last.last)}` : 'VPN настроен';
-  return `<div class="live-w"><span class="live ${cls}"><i class="dot-s ${cls}"></i>${tx}</span></div>`;
-}
 
 /* Одна подсказка за раз — самая важная. Если всё в порядке, её нет. */
 function alertCard(st) {
@@ -926,12 +917,38 @@ function giftSheet() {
     <div class="cta-wrap">${g.can ? `<div class="cta-ic"><button class="pill" data-act="gift-share">${ic('gift', 's')}Подарить неделю</button>
       <button class="cpb icb" data-act="gift-copy" aria-label="Скопировать ссылку" title="Скопировать ссылку">${ic('copy')}${ic('check')}</button>${g.save && canDl() ? `<button class="icb" data-act="gift-save" aria-label="Сохранить открытку" title="Сохранить открытку">${ic('download')}</button>` : ''}</div>` : `<div class="note">${esc(g.why)}</div>`}</div>`);
 }
+/* «Подарить близкому»: человек сам видит, что может подарить неделю своим (кнопка у круга дней и один раз — после первого
+   включения VPN, когда всё заработало). Окно: одна строка и «Отправить» — меню телефона (Max, WhatsApp, SMS…). */
+const giftCta = st => st === 'ok' && giftCan() ? `<div class="gift-cta"><button class="pill dark gift-btn" data-act="gift-quick"><i class="gb-ic">${ic('gift', 's')}</i>Подарить близкому</button></div>` : '';   // под кругом и строкой VPN
+const giftCan = () => { const g = S.me && S.me.gift; return !!(g && g.on && g.can && !S.me.sub.own && !S.me.sub.unlim && !S.me.user.gift_from); };
+function giftQuick() {
+  const g = S.me.gift; if (!giftCan()) return giftSheet();
+  sheet(`<div class="gq"><div class="gq-ic"><span class="gq-halo"></span>${ic('gift')}</div><h2>Подарить близкому</h2>
+    <p class="gq-t">Друг или близкий получит неделю VPN бесплатно</p>
+    ${g.first ? `<p class="gq-b">+${g.first} ${daysW(g.first)} вам, когда он оформит подписку</p>` : ''}
+    <div class="cta-wrap"><button class="pill" data-act="gift-send">${ic('send', 's')}Отправить</button></div>
+    ${g.friends.length ? `<button class="lnk gq-more" data-act="gift-open">Мои друзья · ${g.friends.length}</button>` : ''}</div>`);
+}
+function giftSend(el) {   // меню телефона, где оно есть (iPhone, браузер, APK 0.2.4+); в Telegram на Android — окно выбора чата Telegram
+  const g = S.me.gift, text = 'Дарю тебе неделю LAYER TEAM бесплатно — открой ссылку:\n' + g.link;
+  if (navigator.share || (APP && NATIVE.share)) { sendText(text); setTimeout(() => SH.open && sheetClose(), 600); return; }
+  giftShare(el);
+}
+/* после первого включения VPN, когда сервер ответил (рукопожатие), — один раз через полминуты предложить подарить */
+function giftWowArm() {
+  if (LS.get('giftWow')) return;
+  setTimeout(() => {
+    const v = appJ('vpnState', {});
+    if (v.state !== 'on' || !(v.hs > 0) || !giftCan() || S.stack.length || SH.open || $('#flow.open') || !appHere()) return;
+    LS.set('giftWow', '1'); LS.set('giftAsked', '1'); haptic('light'); giftQuick();
+  }, 25000);
+}
 function giftNudge() {   // один раз: VPN работает уже сутки — самое время подарить неделю тому, кому он тоже нужен
   const g = S.me.gift; if (!g || !g.can || S.me.sub.own || S.me.sub.unlim || S.me.user.gift_from || g.friends.length) return;
   const since = +LS.get('okSince'); if (!since) { LS.set('okSince', Date.now()); return; }
   if (LS.get('giftAsked') || Date.now() - since < 864e5) return;
   LS.set('giftAsked', '1');
-  setTimeout(() => { if (!S.stack.length && !SH.open && !$('#flow.open')) giftSheet(); }, 1400);
+  setTimeout(() => { if (!S.stack.length && !SH.open && !$('#flow.open')) giftQuick(); }, 1400);
 }
 const giftShare = el => busy(el, async () => {
   const r = await api('/api/gift/share', { method: 'POST' });
@@ -2586,6 +2603,8 @@ const A = {
   'intro-skip': () => introClose(),
   'pv-intro': () => { sheetClose(); setTimeout(introOpen, 320); },
   'gift-open': () => { haptic(); giftSheet(); },
+  'gift-quick': () => { haptic(); giftQuick(); },
+  'gift-send': el => giftSend(el),
   'gift-share': el => giftShare(el), 'ga-share': el => giftShare(el),
   'gift-copy': el => { copy(S.me.gift.link); cpFlash(el); },
   'gift-save': () => { haptic(); dlFile(S.me.gift.save, 'vpn-gift.jpg'); },
@@ -3558,7 +3577,7 @@ function appInit() {
     if (S.vpnSim) return;   // превью: показываем состояние VPN для примера — настоящие события не мешают
     const was = S.vpn.state; S.vpn = Object.assign({}, S.vpn, o);
     if (o.state && o.state !== was) {
-      if (o.state === 'on') haptic('ok');
+      if (o.state === 'on') { haptic('ok'); giftWowArm(); }
       if (o.state === 'error') { haptic('err'); toast(o.err || 'Не удалось подключиться', 'alert'); }
     }
     appPaint();
@@ -3602,7 +3621,6 @@ function appSt() {
     : st === 'connecting' ? 'Подключение…' : st === 'error' ? 'Не удалось подключиться' : 'VPN выключен';
   return { cls, tx, on: st === 'on' || st === 'connecting' };
 }
-function appLive() { const s = appSt(); return `<div class="live-w ap-live"><span class="live ${s.cls}"><i class="dot-s ${s.cls}"></i>${s.tx}</span></div>`; }
 /* у админа внизу таб-капсула — VPN этого телефона строкой на «Сегодня» */
 function appAdmRow() { const s = appSt();
   return `<div class="group ap-adm"><button class="row" data-act="vpn-toggle"><span class="ic ${s.cls === 'on' ? 'acc' : ''}">${ic('power')}</span><span class="tx"><b>VPN на этом телефоне</b><small><i class="dot-s ${s.cls}"></i>${s.tx}</small></span><span class="switch ${s.on ? 'on' : ''}"></span></button></div>`; }
@@ -3610,21 +3628,28 @@ function appTab(tab) {
   if (!isAdm() || tab !== 'today' || !appVpnOk()) return;
   const td = $('#scr .td'); if (td) td.insertAdjacentHTML('beforebegin', appAdmRow());
 }
+/* Кнопка включения — она же показывает состояние (как в VPN-приложениях), без отдельной плашки:
+   выключен — лаймовая «Включить VPN»; подключается — «Подключение…»; включён — тёмная, значок питания светится, «Включён · 12:34»
+   (нажатие выключает); сервер молчит — значок янтарный, «Сервер не отвечает». */
 function appDockHtml() {
-  const on = S.vpn.state === 'on' || S.vpn.state === 'connecting';
-  return `<button class="pill ${on ? 'dark' : ''} ap-pw" data-act="vpn-toggle">${S.vpn.state === 'connecting' ? '<span class="spin"></span>' : ic('power', 's')}${on ? 'Выключить VPN' : 'Включить VPN'}</button>`;
+  const v = S.vpn, st = v.state, quiet = st === 'on' && !v.hs && v.since && Date.now() - v.since > 12000;
+  if (st === 'connecting') return `<button class="pill dark ap-pw wait" data-act="vpn-toggle"><span class="spin"></span>Подключение…</button>`;
+  if (st === 'on') return `<button class="pill dark ap-pw ${quiet ? 'quiet' : 'on'}" data-act="vpn-toggle" aria-label="Выключить VPN"><i class="pw-ic">${ic('power', 's')}</i>${quiet ? 'Сервер не отвечает' : `Включён · <span class="num pw-t">${appClock(v.since || Date.now())}</span>`}</button>`;
+  return `<button class="pill ap-pw" data-act="vpn-toggle">${ic('power', 's')}Включить VPN</button>`;
 }
 function appHome(el, st) {
   if (!appVpnOk() || (!isAdm() && st !== 'ok' && st !== 'fresh')) return;
-  const lw = $('.live-w', el); if (lw) lw.outerHTML = appLive(); else { const s = $('.status', el); if (s) s.insertAdjacentHTML('afterend', appLive()); }
   dock(appDockHtml());
 }
 /* перерисовать только строку состояния и кнопку — без перерисовки экрана (кольцо и цифры не прыгают) */
 function appPaint() {
   if (!S.me || !appHere() || !appVpnOk()) return;
-  const lw = $('#scr .ap-live'); if (lw) { const n = appLive(); if (lw.outerHTML !== n) lw.outerHTML = n; }
   const ar = $('#scr .ap-adm'); if (ar) { const n = appAdmRow(); if (ar.outerHTML !== n) ar.outerHTML = n; }
-  const d = $('#dock'); if (d && $('.ap-pw', d)) { const h = appDockHtml(); if (d.dataset.h !== h) { d.innerHTML = h; d.dataset.h = h; } }
+  const d = $('#dock'); if (d && $('.ap-pw', d)) {
+    const h = appDockHtml(), key = h.replace(/<span class="num pw-t">[^<]*<\/span>/, '');
+    if (d.dataset.h !== key) { d.innerHTML = h; d.dataset.h = key; }
+    else { const t = $('.pw-t', d); if (t) t.textContent = appClock(S.vpn.since || Date.now()); }
+  }
 }
 async function vpnToggle(want) {
   if (S.vpnSim) { S.vpnSim = null; S.vpn = appJ('vpnState', { state: 'off' }); appPaint(); }   // выйти из примера — к настоящему VPN
