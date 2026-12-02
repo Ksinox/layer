@@ -2013,23 +2013,32 @@ function blockSection(u) {
       <small>${g.gone ? 'больше не отказывает · ' : ''}${g.hits} ${plural(g.hits, 'отказ', 'отказа', 'отказов')} · последний ${dTime(g.last * 1000)}</small></span></div>`).join('')}</div>
     `;
 }
-/* Клиент не может открыть Telegram (нет VPN): готовое сообщение со ссылками, которые открываются в браузере, —
-   отправить через Max, WhatsApp, SMS. Android: наше приложение + вход по ссылке на ключ; iPhone/компьютер: «Добавить в AmneziaVPN». */
+/* Клиент не может открыть Telegram (нет VPN): готовое сообщение для Max, WhatsApp, SMS — ссылки открываются в браузере.
+   Android: одна ссылка /get/<…> — страница «Установить приложение» + личный код входа (неделя, одноразовый); ключ не нужен.
+   iPhone/компьютер: ссылка на ключ /k/<…> — «Добавить в AmneziaVPN». Платформа — какую клиент открывал в последний раз. */
 async function notgSheet() {
   sheet(`<h2>Без Telegram</h2><div class="skel" style="height:120px"></div>`);
-  let d; try { d = await api(`/api/admin/user/${encodeURIComponent(S.cur.key)}/notg`, { body: {} }); } catch (e) { return fail(e); }
+  const base = `/api/admin/user/${encodeURIComponent(S.cur.key)}/`;
+  let d; try { d = await api(base + 'notg', { body: {} }); if (!d.link && d.apk) d.link = await api(base + 'notglink', { body: {} }); } catch (e) { return fail(e); }
   if (!SH.open) return;
-  S.notg = { d, dev: 0 }; notgDraw();
+  S.notg = { d, base, dev: 0, plat: d.platform === 'ios' || d.platform === 'desktop' || !d.apk ? 'ios' : 'android' }; notgDraw();
+}
+function notgText() {
+  const { d, dev, plat } = S.notg, k = d.devices[dev] || d.devices[0];
+  return plat === 'android' && d.link
+    ? 'LAYER TEAM — ваш VPN.\n\nОткройте ссылку, установите приложение и войдите по коду, который там указан:\n' + d.link.url + '\n\nКод личный — никому его не сообщайте.'
+    : 'LAYER TEAM — ваш VPN.\n\nУстановите AmneziaVPN из App Store, откройте ссылку и нажмите «Добавить в AmneziaVPN»:\n' + k.url + '\n\nСсылка личная — никому её не пересылайте.';
 }
 function notgDraw() {
-  const { d, dev } = S.notg, k = d.devices[dev] || d.devices[0];
-  S.notg.text = 'LAYER TEAM — ваш VPN.\n\n'
-    + (d.apk ? 'Android: скачайте наше приложение — ' + d.apk + '\nОткройте его → «У меня есть ключ» → «Вставить ключ» и вставьте ссылку:\n' + k.url + '\n\n' : '')
-    + 'iPhone или компьютер: установите AmneziaVPN и откройте ' + (d.apk ? 'эту ссылку' : k.url) + ' — нажмите «Добавить в AmneziaVPN».';
+  const { d, dev, plat } = S.notg, k = d.devices[dev] || d.devices[0];
   const host = u => esc(u.replace(/^https?:\/\//, ''));
-  sheet(`<h2>Без Telegram</h2>
-    ${d.devices.length > 1 ? `<div class="fchips ps-devs">${d.devices.map((x, i) => `<button class="${i === dev ? 'on' : ''}" data-act="notg-dev" data-i="${i}">${esc(x.name)}</button>`).join('')}</div>` : ''}
-    <div class="reqs" style="margin-top:12px">${d.apk ? cpField('Приложение для Android', host(d.apk), d.apk, 'link') : ''}${cpField('Ключ', host(k.url), k.url, 'link')}</div>
+  const seg = d.apk ? `<div class="seg">${[['android', 'Android'], ['ios', 'iPhone или компьютер']].map(([x, t]) => `<button class="${plat === x ? 'on' : ''}" data-act="notg-plat" data-p="${x}">${t}</button>`).join('')}</div>` : '';
+  const body = plat === 'android' && d.link
+    ? `<div class="reqs" style="margin-top:12px">${cpField('Приложение и личный код', host(d.link.url), d.link.url, 'link')}</div>
+       <p class="ap-way">действует до ${dLong(d.link.until)} · <button class="lnk" data-act="notg-new">новый код</button></p>`
+    : `${d.devices.length > 1 ? `<div class="fchips ps-devs" style="margin-top:12px">${d.devices.map((x, i) => `<button class="${i === dev ? 'on' : ''}" data-act="notg-dev" data-i="${i}">${esc(x.name)}</button>`).join('')}</div>` : ''}
+       <div class="reqs" style="margin-top:12px">${cpField('Ключ для AmneziaVPN', host(k.url), k.url, 'link')}</div>`;
+  sheet(`<h2>Без Telegram</h2>${seg}${body}
     <div class="cta-wrap btn-row">${navigator.share ? `<button class="pill" data-act="notg-share">${ic('send', 's')}Поделиться</button>` : ''}
       <button class="pill${navigator.share ? ' dark' : ''}" data-act="notg-copy">${ic('copy', 's')}Скопировать сообщение</button></div>`);
 }
@@ -2499,9 +2508,12 @@ const A = {
   'a-server': () => push(pgServer),
   'a-domain': () => { S.domProv = ''; push(pgDomain); },
   'u-notg': () => notgSheet(),
+  'notg-plat': el => { S.notg.plat = el.dataset.p; hapticSel(); notgDraw(); },
   'notg-dev': el => { S.notg.dev = +el.dataset.i; hapticSel(); notgDraw(); },
-  'notg-share': () => { navigator.share({ text: S.notg.text }).catch(() => { /* закрыли меню */ }); },
-  'notg-copy': el => { copy(S.notg.text); cpFlash && cpFlash(el); haptic('ok'); toast('Сообщение скопировано — вставьте в Max, WhatsApp или SMS', 'check'); },
+  'notg-share': () => { navigator.share({ text: notgText() }).catch(() => { /* закрыли меню */ }); },
+  'notg-copy': () => { copy(notgText()); haptic('ok'); toast('Сообщение скопировано — вставьте в Max, WhatsApp или SMS', 'check'); },
+  'notg-new': el => busy(el, async () => { S.notg.d.link = await api(S.notg.base + 'notglink', { body: { fresh: true } }); haptic('ok'); notgDraw();
+    toast('Новый код — прежняя ссылка больше не работает', 'check'); }),
   'dm-prov': el => { S.domProv = el.dataset.k; hapticSel(); const d = Object.assign({}, S.dom, { domain: ($('#dm-d') || {}).value || '' }); el.closest('.pg')._draw(d); },
   'dm-save': el => domOp(el, { op: 'save', domain: ($('#dm-d') || {}).value || '', provider: S.domProv || 'manual', token: ($('#dm-t') || {}).value || '' }),
   'dm-op': el => domOp(el, { op: el.dataset.op }),
