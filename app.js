@@ -2013,6 +2013,42 @@ function blockSection(u) {
       <small>${g.gone ? 'больше не отказывает · ' : ''}${g.hits} ${plural(g.hits, 'отказ', 'отказа', 'отказов')} · последний ${dTime(g.last * 1000)}</small></span></div>`).join('')}</div>
     `;
 }
+/* «Отправить»: системное меню телефона (SMS, Max, WhatsApp…). Где его нет (Telegram на Android) — APK 0.2.4+ показывает своё
+   (NATIVE.share), иначе текст копируется. */
+function sendText(text) {
+  hapticSel();
+  if (navigator.share) return navigator.share({ text }).catch(e => { if (e && e.name !== 'AbortError') { copy(text); toast('Сообщение скопировано', 'check'); } });
+  if (APP && NATIVE.share) { try { NATIVE.share(text); return; } catch (e) { /* старый мост */ } }
+  copy(text); haptic('ok'); toast('Сообщение скопировано — вставьте в Max, WhatsApp или SMS', 'check');
+}
+/* Клиент не может открыть Telegram (нет VPN): готовое сообщение для Max, WhatsApp, SMS — ссылки открываются в браузере.
+   Android: одна ссылка /get/<…> — страница «Установить приложение» + личный код входа (неделя, одноразовый); ключ не нужен.
+   iPhone/компьютер: ссылка на ключ /k/<…> — «Добавить в AmneziaVPN». Платформа — какую клиент открывал в последний раз. */
+async function notgSheet() {
+  sheet(`<h2>Без Telegram</h2><div class="skel" style="height:120px"></div>`);
+  const base = `/api/admin/user/${encodeURIComponent(S.cur.key)}/`;
+  let d; try { d = await api(base + 'notg', { body: {} }); if (!d.link && d.apk) d.link = await api(base + 'notglink', { body: {} }); } catch (e) { return fail(e); }
+  if (!SH.open) return;
+  S.notg = { d, base, dev: 0, plat: d.platform === 'ios' || d.platform === 'desktop' || !d.apk ? 'ios' : 'android' }; notgDraw();
+}
+function notgText() {
+  const { d, dev, plat } = S.notg, k = d.devices[dev] || d.devices[0];
+  return plat === 'android' && d.link
+    ? 'LAYER TEAM — ваш VPN.\n\nОткройте ссылку, установите приложение и войдите по коду, который там указан:\n' + d.link.url + '\n\nКод личный — никому его не сообщайте.'
+    : 'LAYER TEAM — ваш VPN.\n\nУстановите AmneziaVPN из App Store, откройте ссылку и нажмите «Добавить в AmneziaVPN»:\n' + k.url + '\n\nСсылка личная — никому её не пересылайте.';
+}
+function notgDraw() {
+  const { d, dev, plat } = S.notg, k = d.devices[dev] || d.devices[0];
+  const host = u => esc(u.replace(/^https?:\/\//, ''));
+  const seg = d.apk ? `<div class="seg">${[['android', 'Android'], ['ios', 'iPhone или компьютер']].map(([x, t]) => `<button class="${plat === x ? 'on' : ''}" data-act="notg-plat" data-p="${x}">${t}</button>`).join('')}</div>` : '';
+  const body = plat === 'android' && d.link
+    ? `<div class="reqs" style="margin-top:12px">${cpField('Приложение и личный код', host(d.link.url), d.link.url, 'link')}</div>
+       <p class="ap-way">действует до ${dLong(d.link.until)} · <button class="lnk" data-act="notg-new">новый код</button></p>`
+    : `${d.devices.length > 1 ? `<div class="fchips ps-devs" style="margin-top:12px">${d.devices.map((x, i) => `<button class="${i === dev ? 'on' : ''}" data-act="notg-dev" data-i="${i}">${esc(x.name)}</button>`).join('')}</div>` : ''}
+       <div class="reqs" style="margin-top:12px">${cpField('Ключ для AmneziaVPN', host(k.url), k.url, 'link')}</div>`;
+  sheet(`<h2>Без Telegram</h2>${seg}${body}
+    <div class="cta-wrap"><button class="pill" data-act="notg-send">${ic('send', 's')}Отправить</button></div>`);
+}
 /* Человек без Telegram: личная ссылка, код для бота, ручная привязка */
 function linkBlock(u) {
   if (!u.link || !u.link.page) return '';
@@ -2121,6 +2157,7 @@ function pgUser(key) {
       ${u.has_key ? `<div class="hero" style="--glow:${g};height:280px"><span class="halo h2"></span><span class="halo h1"></span>${ring(unlim ? null : u.days_left, u.total_days, true, g)}</div>
         <div class="status"><b>${unlim ? (u.own ? 'Свой человек' : 'Активна') : u.active ? 'Активна' : (u.enabled ? 'Срок истёк' : 'Выключена')}</b><span>${u.exp ? 'до ' + dLong(u.exp) : 'без срока'}</span></div>` : `<div class="empty">${ic('key')}<b>Ключа ещё нет</b>Человек запустил бота, но доступ не оплачивал</div>`}
       ${remindCard(u)}${linkBlock(u)}
+      ${u.has_key && !u.manual ? `<div class="group" style="margin-top:12px">${row(['send', 'acc'], 'Без Telegram', 'ссылки для Max, WhatsApp, SMS', '', 'u-notg')}</div>` : ''}
       ${u.own ? `<div class="cta-wrap btn-row"><button class="pill" data-act="u-sendkey">${ic('send', 's')}Ключ мне в чат</button><button class="pill dark" data-act="own-dev">${ic('plus', 's')}Устройство</button></div>
         `
       : !u.has_key && u.tg_id && !u.is_admin ? `<div class="cta-wrap"><button class="pill" data-act="u-grant">${ic('key', 's')}Выдать доступ</button></div>
@@ -2477,6 +2514,12 @@ const A = {
   'a-tickets': () => push(pgTickets),
   'a-server': () => push(pgServer),
   'a-domain': () => { S.domProv = ''; push(pgDomain); },
+  'u-notg': () => notgSheet(),
+  'notg-plat': el => { S.notg.plat = el.dataset.p; hapticSel(); notgDraw(); },
+  'notg-dev': el => { S.notg.dev = +el.dataset.i; hapticSel(); notgDraw(); },
+  'notg-send': () => sendText(notgText()),
+  'notg-new': el => busy(el, async () => { S.notg.d.link = await api(S.notg.base + 'notglink', { body: { fresh: true } }); haptic('ok'); notgDraw();
+    toast('Новый код — прежняя ссылка больше не работает', 'check'); }),
   'dm-prov': el => { S.domProv = el.dataset.k; hapticSel(); const d = Object.assign({}, S.dom, { domain: ($('#dm-d') || {}).value || '' }); el.closest('.pg')._draw(d); },
   'dm-save': el => domOp(el, { op: 'save', domain: ($('#dm-d') || {}).value || '', provider: S.domProv || 'manual', token: ($('#dm-t') || {}).value || '' }),
   'dm-op': el => domOp(el, { op: el.dataset.op }),
