@@ -1864,7 +1864,7 @@ function pgDomain(el) {
       <div class="cta-wrap"><button class="pill${d.domain ? ' dark' : ''}" data-act="dm-save">Сохранить и проверить</button></div>
       ${st}
       ${d.domain && d.points_here && !d.in_keys ? `<div class="cta-wrap"><button class="pill" data-act="dm-op" data-op="apply">Ставить домен в ключи</button></div>` : ''}
-      ${d.in_keys ? `<div class="cta-wrap btn-row"><button class="pill" data-act="dm-notify">${ic('send', 's')}${d.notified_at ? 'Разослать ещё раз' : 'Разослать новый ключ'}</button>
+      ${d.in_keys ? `<div class="cta-wrap btn-row"><button class="pill" data-act="dm-notify">${ic('send', 's')}${d.notified_at ? 'Ещё раз' : 'Разослать ключ'}</button>
         <button class="pill dark" data-act="dm-op" data-op="off">Вернуть IP</button></div>` : ''}`;
   };
   el._draw = draw;
