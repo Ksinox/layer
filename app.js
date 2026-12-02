@@ -1839,10 +1839,40 @@ function pgHub(el) {
     <div class="cap">Сервер</div><div class="group">
       ${row(['clock', sp && sp.days_left <= 7 ? 'warn' : ''], 'Оплачен до', '', sp ? dLong(sp.until) : 'не указано', 'srv-paid')}
       ${row('server', 'Переезд на новый сервер', '', '', 'a-server')}
+      ${row('globe', 'Домен в ключах', '', '', 'a-domain')}
       ${row('send', 'Разослать новые ключи', '', '', 'a-moved')}</div>
     ${PREVIEW && APP ? '' : `<div class="cap">Версия</div><div class="group">${PREVIEW ? row('eye', 'Рабочая версия', '', '', 'pv-exit') : row('eye', 'Превью новой версии', '', '', 'pv-open')}</div>`}
     ${APP ? appOutRow() : ''}`;
 }
+/* Домен в ключах (docs/BEACON.md, «Домен»): вместо IP в ключах — имя (свой домен или бесплатное DuckDNS). Сменился сервер —
+   меняется только DNS-запись (сама, если указан Cloudflare/DuckDNS), ключи у клиентов прежние, рассылки нет.
+   Порядок: сохранить домен → он указывает на этот сервер → «Ставить домен в ключи» → один раз «Разослать новый ключ». */
+function pgDomain(el) {
+  const draw = d => {
+    S.dom = d; if (!S.domProv) S.domProv = d.provider || 'manual';
+    const prov = S.domProv;
+    const st = !d.domain ? '' : `<div class="group" style="margin-top:16px">
+      ${row([d.points_here ? 'check' : 'alert', d.points_here ? 'acc' : 'warn'], d.points_here ? 'Указывает на этот сервер' : 'Указывает не сюда', d.resolves.length ? esc(d.resolves.join(', ')) : 'адрес не найден', d.points_here ? '' : esc(d.server_ip))}
+      ${row([d.in_keys ? 'check' : 'key', d.in_keys ? 'acc' : ''], d.in_keys ? 'В ключах — домен' : 'В ключах — IP', esc(d.share_addr || ''), d.in_keys && d.notified_at ? 'ключи разосланы' : '')}</div>`;
+    el.innerHTML = `<h1 class="large">Домен в ключах</h1><p class="sub">Сервер ${esc(d.server_ip || '—')}</p>
+      <label class="f">Домен или бесплатное имя</label>
+      <input class="field" id="dm-d" value="${esc(d.domain)}" placeholder="vpn.example.com · имя.duckdns.org" autocapitalize="off" autocomplete="off" spellcheck="false">
+      <label class="f">Кто меняет адрес домена при переезде</label>
+      <div class="seg" id="dm-prov">${[['manual', 'Я сам'], ['cloudflare', 'Cloudflare'], ['duckdns', 'DuckDNS']].map(([k, t]) => `<button class="${prov === k ? 'on' : ''}" data-act="dm-prov" data-k="${k}">${t}</button>`).join('')}</div>
+      ${prov !== 'manual' ? `<label class="f">Токен ${prov === 'cloudflare' ? 'Cloudflare · право «DNS: Edit»' : 'DuckDNS'}</label>
+        <input class="field" id="dm-t" type="password" placeholder="${d.has_token && d.provider === prov ? 'сохранён' : ''}" autocomplete="off">` : ''}
+      <div class="cta-wrap"><button class="pill${d.domain ? ' dark' : ''}" data-act="dm-save">Сохранить и проверить</button></div>
+      ${st}
+      ${d.domain && d.points_here && !d.in_keys ? `<div class="cta-wrap"><button class="pill" data-act="dm-op" data-op="apply">Ставить домен в ключи</button></div>` : ''}
+      ${d.in_keys ? `<div class="cta-wrap btn-row"><button class="pill" data-act="dm-notify">${ic('send', 's')}${d.notified_at ? 'Ещё раз' : 'Разослать ключ'}</button>
+        <button class="pill dark" data-act="dm-op" data-op="off">Вернуть IP</button></div>` : ''}`;
+  };
+  el._draw = draw;
+  el.innerHTML = `<div class="skel"></div><div class="skel"></div>`;
+  api('/api/admin/domain').then(draw).catch(fail);
+}
+const domOp = (el, body) => busy(el, async () => { const d = await api('/api/admin/domain', { body }); haptic('ok'); if (d.msg) toast(d.msg, 'check');
+  const t = S.stack[S.stack.length - 1]; t && t.el.querySelector('.pg')._draw(d); });
 /* Шапка нашего приложения: значок LAYER TEAM, под названием — логотип Android (сразу видно, для какого телефона) */
 const ANDR = '<svg class="andr" viewBox="0 0 24 24" aria-hidden="true"><path fill="#3DDC84" d="M17.6 9.48l1.84-3.18a.63.63 0 0 0-1.09-.63l-1.88 3.24a11.4 11.4 0 0 0-8.94 0L5.65 5.67a.63.63 0 1 0-1.09.63L6.4 9.48A10.8 10.8 0 0 0 1 18h22a10.8 10.8 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/></svg>';
 const apTitle = `<h2 class="ap-t">${ANDR}Приложение для Android</h2>`;   // логотип Android — у заголовка
@@ -2446,6 +2476,14 @@ const A = {
   support: () => push(pgSupport),
   'a-tickets': () => push(pgTickets),
   'a-server': () => push(pgServer),
+  'a-domain': () => { S.domProv = ''; push(pgDomain); },
+  'dm-prov': el => { S.domProv = el.dataset.k; hapticSel(); const d = Object.assign({}, S.dom, { domain: ($('#dm-d') || {}).value || '' }); el.closest('.pg')._draw(d); },
+  'dm-save': el => domOp(el, { op: 'save', domain: ($('#dm-d') || {}).value || '', provider: S.domProv || 'manual', token: ($('#dm-t') || {}).value || '' }),
+  'dm-op': el => domOp(el, { op: el.dataset.op }),
+  'dm-notify': () => sheet(`<h2>Новый ключ всем</h2><p class="sub">Последний раз: дальше при смене сервера ключи у клиентов останутся прежними.</p>
+    <div class="cta-wrap"><button class="pill" data-act="dm-notify-go">${ic('send', 's')}Разослать</button></div><button class="pill dark sm" style="margin-top:10px" data-act="sheet-close">Отмена</button>`),
+  'dm-notify-go': el => busy(el, async () => { const d = await api('/api/admin/domain', { body: { op: 'notify' } }); sheetClose(); haptic('ok'); toast(d.msg || 'Рассылка началась', 'check');
+    const t = S.stack[S.stack.length - 1]; t && t.el.querySelector('.pg')._draw(d); }),
   'mg-add': el => migOp(el, { op: 'add', ip: $('#mg-ip').value, paid_until: $('#mg-paid').value }),
   'mg-op': el => migOp(el, { op: el.dataset.op }),
   'mg-schedule': el => { const v = $('#mg-at').value; if (!v) return fail(new Error('Выберите дату и время')); migOp(el, { op: 'schedule', at: Math.floor(new Date(v).getTime() / 1000) }); },
