@@ -2619,6 +2619,12 @@ const A = {
   'own-del-go': el => busy(el, async () => { await api(`/api/admin/user/${encodeURIComponent(S.cur.key)}/remove`, { method: 'POST' }); sheetClose(); haptic('ok'); toast('Доступ отозван', 'check'); dropUsers(); pop(); }),
   'pv-open': () => { haptic(); location.href = PAGE_ROOT + 'preview/'; },
   'pv-exit': () => { haptic(); location.href = PAGE_ROOT; },
+  /* то же превью, но страница — с GitHub Pages (docs/BEACON.md): проверить в Telegram до переключения кнопок бота.
+     Данные входа Telegram передаём в #hash, как это делает сам Telegram при открытии */
+  'pv-pages': () => { haptic();
+    let hp = ''; try { hp = new URLSearchParams(JSON.parse(sessionStorage.getItem('__telegram__initParams') || '{}')).toString(); } catch (e) { /* нет */ }
+    if (!/tgWebAppData/.test(hp) && tg) hp = new URLSearchParams({ tgWebAppData: tg.initData, tgWebAppVersion: tg.version, tgWebAppPlatform: tg.platform }).toString();
+    location.href = 'https://ksinox.github.io/layer/preview/' + location.search + '#' + hp; },
   'pv-as': el => { try { localStorage.setItem('pvAs', el.dataset.k); } catch (e) { /* без хранилища */ } haptic(); location.reload(); },
   'pv-state': async () => { let d; try { d = await api('/api/admin/demo'); } catch (e) { return fail(e); }
     sheet(`<h2>Что у клиента</h2>
@@ -4006,7 +4012,8 @@ function pvBar() { /* полоса превью сверху: чья роль, �
     <div class="seg pv-seg">${[['admin', 'Админ'], ['client', 'Клиент']].map(([k, t]) => `<button class="${(VIEW_AS ? 'client' : 'admin') === k ? 'on' : ''}" data-act="pv-as" data-k="${k}">${t}</button>`).join('')}</div>
     ${VIEW_AS && !APP ? `<button class="pv-btn" data-act="pv-state">${ic('gear', 'xs')}Состояние</button>` : ''}
     ${APP ? `<button class="pv-btn" data-act="ap-screens">${ic('phone', 'xs')}Экраны</button>` : ''}
-    ${APP ? '' : `<button class="pv-btn" data-act="pv-exit" aria-label="Рабочая версия">${ic('x', 'xs')}</button>`}`;   // APK превью из превью не уходит: рабочая версия — отдельный APK
+    ${!APP && !PAGES ? `<button class="pv-btn" data-act="pv-pages" aria-label="Версия с GitHub Pages">${ic('globe', 'xs')}GitHub</button>` : ''}
+    ${APP || PAGES ? '' : `<button class="pv-btn" data-act="pv-exit" aria-label="Рабочая версия">${ic('x', 'xs')}</button>`}`;   // APK превью из превью не уходит: рабочая версия — отдельный APK
   document.body.appendChild(b);
 }
 (async function init() {
