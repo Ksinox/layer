@@ -420,7 +420,7 @@ function ptrInit() {
     if (!PTR.lock) {
       if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
       PTR.lock = dy > 0 && Math.abs(dy) > Math.abs(dx) && PTR.sc.scrollTop <= 0 ? 'y' : 'no';
-      if (PTR.lock === 'y') { PTR.pg.style.transition = 'none'; ind.style.transition = 'none'; }
+      if (PTR.lock === 'y') { PTR.pg.style.transition = 'none'; PTR.pg.style.position = 'relative'; ind.style.transition = 'none'; }
     }
     if (PTR.lock !== 'y') return;
     e.preventDefault();
@@ -473,7 +473,7 @@ function swbInit() {
 }
 function ptrDraw(d) {
   const p = Math.min(1, d / PTR_AT), ind = PTR.ind;
-  PTR.pg.style.transform = d ? `translateY(${d}px)` : '';
+  PTR.pg.style.top = d ? d + 'px' : '';   // top, а не transform: иначе кнопка «+» (position: fixed внутри страницы) едет вместе со списком
   ind.style.opacity = Math.max(0, Math.min(1, (d - 8) / 28));
   ind.style.transform = `translateY(${d / 2 - 18}px) scale(${.7 + .3 * p}) rotate(${p * 300}deg)`;
   ind.querySelector('.arc').style.strokeDashoffset = 82 - 64 * p;
@@ -481,7 +481,7 @@ function ptrDraw(d) {
 }
 async function ptrRun() {
   PTR.busy = true; const pg = PTR.pg, ind = PTR.ind;
-  pg.style.transition = 'transform .32s var(--ease)'; pg.style.transform = `translateY(${PTR_HOLD}px)`;
+  pg.style.transition = 'top .32s var(--ease)'; pg.style.top = PTR_HOLD + 'px';
   ind.style.transition = 'transform .32s var(--ease), opacity .2s'; ind.style.transform = `translateY(${PTR_HOLD / 2 - 18}px)`;
   ind.querySelector('.arc').style.strokeDashoffset = ''; ind.classList.add('run');
   const t0 = Date.now();
@@ -498,7 +498,7 @@ async function ptrRun() {
 }
 function ptrBack() {
   const pg = PTR.pg, ind = PTR.ind;
-  if (pg) { pg.style.transition = 'transform .4s var(--ease)'; pg.style.transform = ''; setTimeout(() => { pg.style.transition = ''; }, 420); }
+  if (pg) { pg.style.transition = 'top .4s var(--ease)'; pg.style.top = '0px'; setTimeout(() => { pg.style.transition = ''; pg.style.top = ''; pg.style.position = ''; }, 420); }
   ind.style.transition = 'transform .4s var(--ease), opacity .25s';
   ind.style.opacity = 0; ind.style.transform = 'translateY(-18px) scale(.6)';
   ind.classList.remove('ready'); setTimeout(() => ind.classList.remove('run'), 260);
