@@ -2013,6 +2013,26 @@ function blockSection(u) {
       <small>${g.gone ? 'больше не отказывает · ' : ''}${g.hits} ${plural(g.hits, 'отказ', 'отказа', 'отказов')} · последний ${dTime(g.last * 1000)}</small></span></div>`).join('')}</div>
     `;
 }
+/* Клиент не может открыть Telegram (нет VPN): готовое сообщение со ссылками, которые открываются в браузере, —
+   отправить через Max, WhatsApp, SMS. Android: наше приложение + вход по ссылке на ключ; iPhone/компьютер: «Добавить в AmneziaVPN». */
+async function notgSheet() {
+  sheet(`<h2>Без Telegram</h2><div class="skel" style="height:120px"></div>`);
+  let d; try { d = await api(`/api/admin/user/${encodeURIComponent(S.cur.key)}/notg`, { body: {} }); } catch (e) { return fail(e); }
+  if (!SH.open) return;
+  S.notg = { d, dev: 0 }; notgDraw();
+}
+function notgDraw() {
+  const { d, dev } = S.notg, k = d.devices[dev] || d.devices[0];
+  S.notg.text = 'LAYER TEAM — ваш VPN.\n\n'
+    + (d.apk ? 'Android: скачайте наше приложение — ' + d.apk + '\nОткройте его → «У меня есть ключ» → «Вставить ключ» и вставьте ссылку:\n' + k.url + '\n\n' : '')
+    + 'iPhone или компьютер: установите AmneziaVPN и откройте ' + (d.apk ? 'эту ссылку' : k.url) + ' — нажмите «Добавить в AmneziaVPN».';
+  const host = u => esc(u.replace(/^https?:\/\//, ''));
+  sheet(`<h2>Без Telegram</h2>
+    ${d.devices.length > 1 ? `<div class="fchips ps-devs">${d.devices.map((x, i) => `<button class="${i === dev ? 'on' : ''}" data-act="notg-dev" data-i="${i}">${esc(x.name)}</button>`).join('')}</div>` : ''}
+    <div class="reqs" style="margin-top:12px">${d.apk ? cpField('Приложение для Android', host(d.apk), d.apk, 'link') : ''}${cpField('Ключ', host(k.url), k.url, 'link')}</div>
+    <div class="cta-wrap btn-row">${navigator.share ? `<button class="pill" data-act="notg-share">${ic('send', 's')}Поделиться</button>` : ''}
+      <button class="pill${navigator.share ? ' dark' : ''}" data-act="notg-copy">${ic('copy', 's')}Скопировать сообщение</button></div>`);
+}
 /* Человек без Telegram: личная ссылка, код для бота, ручная привязка */
 function linkBlock(u) {
   if (!u.link || !u.link.page) return '';
@@ -2121,6 +2141,7 @@ function pgUser(key) {
       ${u.has_key ? `<div class="hero" style="--glow:${g};height:280px"><span class="halo h2"></span><span class="halo h1"></span>${ring(unlim ? null : u.days_left, u.total_days, true, g)}</div>
         <div class="status"><b>${unlim ? (u.own ? 'Свой человек' : 'Активна') : u.active ? 'Активна' : (u.enabled ? 'Срок истёк' : 'Выключена')}</b><span>${u.exp ? 'до ' + dLong(u.exp) : 'без срока'}</span></div>` : `<div class="empty">${ic('key')}<b>Ключа ещё нет</b>Человек запустил бота, но доступ не оплачивал</div>`}
       ${remindCard(u)}${linkBlock(u)}
+      ${u.has_key && !u.manual ? `<div class="group" style="margin-top:12px">${row(['send', 'acc'], 'Без Telegram', 'ссылки для Max, WhatsApp, SMS', '', 'u-notg')}</div>` : ''}
       ${u.own ? `<div class="cta-wrap btn-row"><button class="pill" data-act="u-sendkey">${ic('send', 's')}Ключ мне в чат</button><button class="pill dark" data-act="own-dev">${ic('plus', 's')}Устройство</button></div>
         `
       : !u.has_key && u.tg_id && !u.is_admin ? `<div class="cta-wrap"><button class="pill" data-act="u-grant">${ic('key', 's')}Выдать доступ</button></div>
@@ -2477,6 +2498,10 @@ const A = {
   'a-tickets': () => push(pgTickets),
   'a-server': () => push(pgServer),
   'a-domain': () => { S.domProv = ''; push(pgDomain); },
+  'u-notg': () => notgSheet(),
+  'notg-dev': el => { S.notg.dev = +el.dataset.i; hapticSel(); notgDraw(); },
+  'notg-share': () => { navigator.share({ text: S.notg.text }).catch(() => { /* закрыли меню */ }); },
+  'notg-copy': el => { copy(S.notg.text); cpFlash && cpFlash(el); haptic('ok'); toast('Сообщение скопировано — вставьте в Max, WhatsApp или SMS', 'check'); },
   'dm-prov': el => { S.domProv = el.dataset.k; hapticSel(); const d = Object.assign({}, S.dom, { domain: ($('#dm-d') || {}).value || '' }); el.closest('.pg')._draw(d); },
   'dm-save': el => domOp(el, { op: 'save', domain: ($('#dm-d') || {}).value || '', provider: S.domProv || 'manual', token: ($('#dm-t') || {}).value || '' }),
   'dm-op': el => domOp(el, { op: el.dataset.op }),
