@@ -2013,6 +2013,14 @@ function blockSection(u) {
       <small>${g.gone ? 'больше не отказывает · ' : ''}${g.hits} ${plural(g.hits, 'отказ', 'отказа', 'отказов')} · последний ${dTime(g.last * 1000)}</small></span></div>`).join('')}</div>
     `;
 }
+/* «Отправить»: системное меню телефона (SMS, Max, WhatsApp…). Где его нет (Telegram на Android) — APK 0.2.4+ показывает своё
+   (NATIVE.share), иначе текст копируется. */
+function sendText(text) {
+  hapticSel();
+  if (navigator.share) return navigator.share({ text }).catch(e => { if (e && e.name !== 'AbortError') { copy(text); toast('Сообщение скопировано', 'check'); } });
+  if (APP && NATIVE.share) { try { NATIVE.share(text); return; } catch (e) { /* старый мост */ } }
+  copy(text); haptic('ok'); toast('Сообщение скопировано — вставьте в Max, WhatsApp или SMS', 'check');
+}
 /* Клиент не может открыть Telegram (нет VPN): готовое сообщение для Max, WhatsApp, SMS — ссылки открываются в браузере.
    Android: одна ссылка /get/<…> — страница «Установить приложение» + личный код входа (неделя, одноразовый); ключ не нужен.
    iPhone/компьютер: ссылка на ключ /k/<…> — «Добавить в AmneziaVPN». Платформа — какую клиент открывал в последний раз. */
@@ -2039,8 +2047,7 @@ function notgDraw() {
     : `${d.devices.length > 1 ? `<div class="fchips ps-devs" style="margin-top:12px">${d.devices.map((x, i) => `<button class="${i === dev ? 'on' : ''}" data-act="notg-dev" data-i="${i}">${esc(x.name)}</button>`).join('')}</div>` : ''}
        <div class="reqs" style="margin-top:12px">${cpField('Ключ для AmneziaVPN', host(k.url), k.url, 'link')}</div>`;
   sheet(`<h2>Без Telegram</h2>${seg}${body}
-    <div class="cta-wrap btn-row">${navigator.share ? `<button class="pill" data-act="notg-share">${ic('send', 's')}Поделиться</button>` : ''}
-      <button class="pill${navigator.share ? ' dark' : ''}" data-act="notg-copy">${ic('copy', 's')}Скопировать сообщение</button></div>`);
+    <div class="cta-wrap"><button class="pill" data-act="notg-send">${ic('send', 's')}Отправить</button></div>`);
 }
 /* Человек без Telegram: личная ссылка, код для бота, ручная привязка */
 function linkBlock(u) {
@@ -2510,8 +2517,7 @@ const A = {
   'u-notg': () => notgSheet(),
   'notg-plat': el => { S.notg.plat = el.dataset.p; hapticSel(); notgDraw(); },
   'notg-dev': el => { S.notg.dev = +el.dataset.i; hapticSel(); notgDraw(); },
-  'notg-share': () => { navigator.share({ text: notgText() }).catch(() => { /* закрыли меню */ }); },
-  'notg-copy': () => { copy(notgText()); haptic('ok'); toast('Сообщение скопировано — вставьте в Max, WhatsApp или SMS', 'check'); },
+  'notg-send': () => sendText(notgText()),
   'notg-new': el => busy(el, async () => { S.notg.d.link = await api(S.notg.base + 'notglink', { body: { fresh: true } }); haptic('ok'); notgDraw();
     toast('Новый код — прежняя ссылка больше не работает', 'check'); }),
   'dm-prov': el => { S.domProv = el.dataset.k; hapticSel(); const d = Object.assign({}, S.dom, { domain: ($('#dm-d') || {}).value || '' }); el.closest('.pg')._draw(d); },
