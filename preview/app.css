@@ -1747,8 +1747,8 @@ button.nt:active { background: var(--surface-2); }
   font-size: 16px; line-height: 1.35; color: var(--text); }
 .gp-msg textarea::placeholder { color: var(--faint); }
 .gp-url { display: block; margin-top: 10px; font-size: 13px; color: var(--accent); opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ny-host { position: absolute; left: 0; right: 0; top: 0; height: 190px; pointer-events: none; border-radius: 28px 28px 0 0; overflow: hidden; }
-.ny-host ~ .sh-head, .ny-host ~ .sh-body { z-index: 1; }
+.ny-wrap { position: absolute; inset: 0; pointer-events: none; border-radius: 28px 28px 0 0; overflow: hidden; }   /* слой ny.js: на всю шторку — всплеск у «Отправить» не обрезается */
+.ny-wrap ~ .sh-head, .ny-wrap ~ .sh-body { z-index: 1; }
 .gpa-dates { display: flex; gap: 12px; }
 .gpa-dates > span { flex: 1; min-width: 0; }
 @media (prefers-reduced-motion: reduce) {

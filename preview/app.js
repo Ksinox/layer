@@ -1062,7 +1062,7 @@ function gpOpen(to) {   // ?open=giftpay — из уведомления: «по
   if (x) gpSendSheet(x.id);
 }
 /* новогодний слой (ny.js — грузим только в сезон и только когда нужен) живёт в шапке шторки, пока там окно подарка */
-const NY_V = 'dev';
+const NY_V = '8182d3f1';   // первые 8 знаков md5 ny.js
 const nyLoad = () => S.nyP || (S.nyP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'ny.js?v=' + NY_V; s.async = true;
   s.onload = () => (window.NY ? res() : rej()); s.onerror = () => { S.nyP = null; rej(); }; document.head.appendChild(s); }));
 function nyAttach(burstEl) {
@@ -1070,7 +1070,7 @@ function nyAttach(burstEl) {
   if (S.ny) { p.prepend(S.ny.host); nyWatch(); if (burstEl) nyBurst(burstEl); return; }
   nyLoad().then(() => {
     if (!$('#sheet').classList.contains('open') || S.ny) return;
-    const host = document.createElement('div'); host.className = 'ny-host'; shP().prepend(host);
+    const host = document.createElement('div'); host.className = 'ny-wrap'; shP().prepend(host);
     try { S.ny = { host, inst: window.NY.mount(host, { mode: 'sheet' }) }; } catch (e) { host.remove(); return; }
     nyWatch(); if (burstEl) nyBurst(burstEl);
   }).catch(() => {});
