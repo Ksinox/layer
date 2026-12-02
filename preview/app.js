@@ -2893,11 +2893,12 @@ Object.assign(A, {
     sheet(`<h2>Что у клиента</h2>
       <div class="group">${Object.entries(d.states).map(([k, t]) => row(k === d.state ? ['check', 'acc'] : 'phone', t, '', '', 'pv-state-go', `data-k="${k}"`)).join('')}</div>
       <div class="cap">Подарок другу</div><div class="group">${[[0, 'Друзей пока нет'], [1, 'Один друг на подарочной неделе'], [3, 'Двое с подпиской, один на неделе'], [4, 'Четверо с подпиской — бесплатно']]
-        .map(([k, t]) => row(k === d.gift ? ['check', 'acc'] : 'gift', t, '', '', 'pv-gift', `data-k="${k}"`)).join('')}</div>
+        .map(([k, t]) => row(k === d.gift ? ['check', 'acc'] : 'gift', t, '', '', 'pv-gift', `data-k="${k}"`)).join('')}${row('globe', 'Страница подарка', 'как её откроет друг', '', 'pv-giftpage')}</div>
       <div class="cap">Интро</div><div class="group">${row('eye', 'Показать интро', '', '', 'pv-intro')}</div>
       <div class="cap">Поддержка</div><div class="group">${row(['chat', d.chat ? 'acc' : ''], d.chat ? 'Убрать пример переписки' : 'Показать пример переписки',
         d.chat ? 'сейчас в чате демо-клиента есть сообщения' : 'вопрос клиента, ответы и инструкция — в «Поддержке» и в «Чатах»', '', 'pv-chat', `data-on="${d.chat ? 0 : 1}"`)}</div>`); },
   'pv-gift': el => busy(el, async () => { await api('/api/admin/demo', { body: { gift: +el.dataset.k } }); sheetClose(); haptic('ok'); await reloadMe(); repaint(); }),
+  'pv-giftpage': () => { const p = S.me.user.id === 1 && S.me.gift && S.me.gift.page; if (!p) return toast('Подарки выключены', 'alert'); sheetClose(); PF.openLink(p + '?pv=1'); },   // в браузере, как у друга; «Получить» в превью ничего не заводит
   'pv-chat': el => busy(el, async () => { await api('/api/admin/demo', { body: { chat: +el.dataset.on } }); sheetClose(); haptic('ok'); toast(+el.dataset.on ? 'Пример переписки добавлен' : 'Пример убран', 'check'); repaint(); }),
   'srv-paid-go': el => busy(el, async () => { await api('/api/admin/settings', { body: { server_paid_until: $('#sp-date').value } }); await reloadMe(); sheetClose(); haptic('ok'); toast('Сохранено', 'check'); repaint(); }),
 });
@@ -4052,7 +4053,7 @@ async function appScreens() {
       ${cur ? row('x', 'Настоящее состояние', '', '', 'ap-sim-vpn', 'data-k=""') : ''}</div>
     <div class="cap">Прочее</div><div class="group">
       ${row('alert', 'Нет связи с сервером', '', '', 'ap-sim-off')}${row('phone', 'Какое это устройство?', '', '', 'ap-sim-dev')}${row('split', 'Приложения без VPN', '', '', 'ap-sim-apps')}
-      ${row('bell', 'Уведомления', '', '', 'ap-sim-inbox')}</div>`);
+      ${row('bell', 'Уведомления', '', '', 'ap-sim-inbox')}${S.me.user.id === 1 && S.me.gift && S.me.gift.page ? row('globe', 'Страница подарка', 'как её откроет друг', '', 'pv-giftpage') : ''}</div>`);
 }
 Object.assign(A, {
   'vpn-toggle': () => vpnToggle(),
