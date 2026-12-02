@@ -951,7 +951,7 @@ function giftQuick() {
     ${g.friends.length ? `<button class="lnk gq-more" data-act="gift-open">Мои друзья · ${g.friends.length}</button>` : ''}</div>`);
 }
 function giftSend(el) {   // меню телефона, где оно есть (iPhone, браузер, APK 0.2.4+); в Telegram на Android — окно выбора чата Telegram
-  const g = S.me.gift, text = 'Дарю тебе неделю LAYER TEAM бесплатно — открой ссылку:\n' + g.link;
+  const g = S.me.gift, text = 'Дарю тебе неделю LAYER TEAM бесплатно — открой ссылку:\n' + (g.page || g.link);   // страница подарка: открывается в браузере, Telegram другу не нужен
   if (navigator.share || (APP && NATIVE.share)) { sendText(text); setTimeout(() => SH.open && sheetClose(), 600); return; }
   giftShare(el);
 }
