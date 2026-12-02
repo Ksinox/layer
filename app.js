@@ -334,14 +334,14 @@ function tone(sub) { /* цвет состояния: свечение и кол�
   if (sub.days_left <= 3) return '255, 178, 63';
   return '184, 243, 60';
 }
-function ring(left, total, big, glow) {
+function ring(left, total, big, glow, from, uw = daysW, extra = '') {   // uw — слово к числу (дни, часы); extra — строка под ним
   const size = big ? 236 : 40, sw = big ? 14 : 4, r = (size - sw) / 2, c = 2 * Math.PI * r;
   const inf = left === null;
   const frac = inf ? 1 : total > 0 ? Math.max(0, Math.min(1, left / total)) : 0;
   return `<div class="ring ${big ? '' : 'mini'}" style="--glow:${glow}">
     <svg viewBox="0 0 ${size} ${size}"><circle class="track" cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${sw}"/>
     <circle class="bar" cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${sw}" stroke-dasharray="${c}" stroke-dashoffset="${c}" data-off="${c * (1 - frac)}"/></svg>
-    <div class="mid num">${inf ? (big ? `<div class="big">∞</div><div class="unit">без срока</div>` : '<span class="inf">∞</span>') : big ? `<div class="big">${roll('ring', left, true)}</div><div class="unit">${daysW(left)} осталось</div>` : left}</div></div>`;
+    <div class="mid num">${inf ? (big ? `<div class="big">∞</div><div class="unit">без срока</div>` : '<span class="inf">∞</span>') : big ? `<div class="big">${roll('ring', left, true)}</div><div class="unit">${uw(left)} осталось</div>${extra}` : left}</div></div>`;
 }
 const animateRings = root => requestAnimationFrame(() => requestAnimationFrame(() => root.querySelectorAll('.ring .bar').forEach(b => { b.style.strokeDashoffset = b.dataset.off; })));
 const row = (icon, title, sub, right, act, extra = '') => `<${act ? 'button' : 'div'} class="row" ${act ? `data-act="${act}"` : ''} ${extra}>
@@ -745,6 +745,8 @@ const STORE = {
 function cState() {
   const { sub, pending } = S.me;
   if (!sub.has_key) return pending ? 'pending' : 'new';
+  if (sub.credit_until > Date.now()) return 'credit';   // «Я перевёл» — VPN уже работает, оплату проверяем
+  if (sub.grace_until > Date.now()) return 'grace';     // срок кончился, льготные 48 ч — VPN работает
   if (sub.exp && sub.exp < Date.now()) return 'expired';
   if (!sub.active) return 'off';
   if (!sub.devices.some(d => d.used)) return 'fresh';
@@ -752,8 +754,9 @@ function cState() {
 }
 function clientGlow() {
   const st = cState(), sub = S.me.sub;
-  if (st === 'expired' || st === 'off') return '255, 77, 94';
+  if (st === 'expired' || st === 'off' || st === 'grace') return '255, 77, 94';
   if (st === 'new' || st === 'pending') return '150, 150, 160';
+  if (st === 'credit') return '184, 243, 60';
   if (!sub.unlim && sub.days_left <= 7) return '255, 178, 63';
   return '184, 243, 60';
 }
@@ -766,12 +769,12 @@ function scrHome(el) {
   const top = `<div class="nav"><div class="brand">${srvIc(clientGlow())}${brandWm(server.name)}</div><span class="nav-r"><span class="chip">${flag(server.country)}${esc(countryName(server))}</span>${ntOn() ? bellHtml() : ''}</span></div>`;
   if (st === 'new') return APP ? appHomeNew(el, top) : homeNew(el, top);
   if (st === 'pending') return homePending(el, top);
-  el.innerHTML = top + heroBlock(st) + giftCta(st) + alertCard(st) + devicesBlock(st) + extrasBlock(st);   // без плашек-статусов (решение владельца)
-  animateRings(el);
+  el.innerHTML = top + heroBlock(st) + renewCta(st) + giftCta(st) + alertCard(st) + devicesBlock(st) + extrasBlock(st);   // без плашек-статусов (решение владельца)
+  animateRings(el); crTick(st);
   const soon = st === 'ok' && !sub.unlim && sub.days_left <= 7;
   if (st === 'fresh') dock(`<button class="pill" data-act="flow-start">${ic('bolt', 's')}Подключить VPN</button>`);
   else if (pending) dock('');
-  else if (st === 'expired' || soon) { const t = tierList(sub.max_devices)[0]; dock(`<button class="pill" data-act="renew">${S.me.user.gift_from ? 'Оформить подписку' : 'Продлить'}${t ? ' от ' + rub(t.price) : ''}</button>`); }
+  else if (st === 'expired' || st === 'grace' || soon) dock(renewBtn());
   else if (st === 'off') dock(`<button class="pill dark" data-act="support">${ic('chat', 's')}Написать в поддержку</button>`);
   if (APP) appHome(el, st);   // APK: вместо «Подключить VPN» по инструкции — одна кнопка «Включить VPN»
   if (st === 'ok') giftNudge();
@@ -779,7 +782,14 @@ function scrHome(el) {
 
 /* Главное для клиента — сколько дней осталось: большое кольцо, как было. Под ним — работает ли VPN прямо сейчас. */
 function heroBlock(st) {
-  const { sub } = S.me, g = clientGlow();
+  const { sub, pending } = S.me, g = clientGlow();
+  if (st === 'credit' || st === 'grace') {   // VPN работает сверх оплаченного: «в долг» до проверки или льготные 48 ч
+    const cr = st === 'credit', n = cr ? sub.days_left + ((pending && pending.days) || 0) : Math.max(1, Math.ceil((sub.grace_until - Date.now()) / 36e5));
+    const clock = cr ? `<div class="cr">${ic('clock', 'xs')}<span class="cr-t">${crLeft()}</span></div>` : '';   // маленькие часы до проверки — на кольце
+    return `<div class="hero" style="--glow:${g}"><span class="halo h3"></span><span class="halo h2"></span><span class="halo h1"></span>
+      <div class="ring-w">${ring(n, cr ? n : 48, true, g, '', cr ? daysW : hoursW, clock)}</div></div>
+    <div class="status"><b>${cr ? 'Проверяем оплату' : 'Подписка закончилась'}</b><span>${cr ? (pending ? `${esc(pending.title)} · ${rub(pending.amount)}` : '') : dLong(sub.exp)}</span></div>`;
+  }
   const left = sub.unlim ? null : st === 'expired' || st === 'off' ? 0 : sub.days_left;
   let title, hint;
   if (st === 'expired') { title = S.me.user.gift_from ? 'Подарочная неделя закончилась' : 'Подписка закончилась'; hint = dLong(sub.exp); }
@@ -796,6 +806,16 @@ function heroBlock(st) {
       <div class="ring-w">${ring(left, sub.total_days, true, g)}${flag}</div></div>
     <div class="status"><b>${title}</b><span>${hint}</span></div>`;
 }
+const hoursW = n => plural(n, 'час', 'часа', 'часов');
+/* «в долг»: сколько осталось до проверки — часы:минуты на кольце, тикают раз в 20 с */
+const crLeft = () => { const m = Math.max(0, Math.floor(((S.me.sub.credit_until || 0) - Date.now()) / 6e4)); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
+function crTick(st) {
+  clearInterval(S.crT); if (st !== 'credit') return;
+  S.crT = setInterval(() => { const t = $('.cr-t'); if (!t) return clearInterval(S.crT); t.textContent = crLeft(); }, 20000);
+}
+const renewBtn = (cls = '') => { const t = tierList(S.me.sub.max_devices)[0]; return `<button class="pill ${cls}" data-act="renew">${S.me.user.gift_from ? 'Оформить подписку' : 'Продлить'}${t ? ' от ' + rub(t.price) : ''}</button>`; };
+// APK в льготе: внизу — кнопка VPN (он ещё работает), «Продлить» — под кругом
+const renewCta = st => APP && st === 'grace' && appVpnOk() ? `<div class="renew-cta">${renewBtn()}</div>` : '';
 /* Понятные названия вместо адресов: online.sberbank.ru → Сбербанк */
 const SITES = { sberbank: 'Сбербанк', sber: 'Сбербанк', gosuslugi: 'Госуслуги', ozon: 'Ozon', wildberries: 'Wildberries', wb: 'Wildberries', tinkoff: 'Т-Банк',
   tbank: 'Т-Банк', vtb: 'ВТБ', alfabank: 'Альфа-Банк', gazprombank: 'Газпромбанк', raiffeisen: 'Райффайзенбанк', sovcombank: 'Совкомбанк', pochtabank: 'Почта Банк',
@@ -829,7 +849,8 @@ function alertCard(st) {
   const { sub, pending, split } = S.me;
   const card = (cls, icon, title, text, acts) => `<div class="alert ${cls}"><span class="ic">${ic(icon)}</span><div class="tx"><b>${title}</b>${text ? `<span>${text}</span>` : ''}${acts ? `<div class="acts">${acts}</div>` : ''}</div></div>`;
   // подписка уже идёт — значит, это продление или доплата; первая оплата сюда не попадает (там свой экран ожидания)
-  if (pending) return st === 'expired' || st === 'off'
+  if (st === 'credit') return '';   // «Проверяем оплату» — уже под кругом
+  if (pending) return st === 'expired' || st === 'off' || st === 'grace'
     ? card('', 'clock', 'Проверяем оплату', `${esc(pending.title)} · ${rub(pending.amount)}`)
     : card('', 'clock', pending.upgrade ? 'Проверяем доплату' : 'Проверяем продление', `${esc(pending.title)} · ${rub(pending.amount)}`);
   if (st !== 'ok') return '';
@@ -1081,7 +1102,7 @@ function planSheet(kind) {
   if (!list.find(t => t.id === S.tariff)) S.tariff = (list.find(t => t.days === (sub.period_days || 30)) || list[0]).id;
   const cur = list.find(t => t.id === S.tariff), base = Math.max(...list.map(t => t.price / t.days)), tooMany = sub.devices.length > S.planDev;
   sheet(`<h2>${kind === 'buy' ? 'Выберите тариф' : 'Продление'}</h2>
-    ${kind !== 'buy' && sub.active ? `<p class="sub">сейчас до ${dLong(sub.exp)}</p>` : ''}
+    ${kind !== 'buy' && sub.active && sub.exp > Date.now() ? `<p class="sub">сейчас до ${dLong(sub.exp)}</p>` : ''}
     ${tiers.length > 1 ? `<div class="seg">${tiers.map(n => `<button class="${n === S.planDev ? 'on' : ''}" data-act="plan-dev" data-n="${n}">${n === 1 ? '1 устройство' : 'До ' + n + ' ' + devW(n)}</button>`).join('')}</div>` : ''}
     ${list.map(t => { const save = Math.round((1 - t.price / t.days / base) * 100), pm = Math.round(t.price / t.days * 30);
       return `<button class="tariff ${t.id === S.tariff ? 'on' : ''}" data-act="pick" data-id="${t.id}"><span class="radio">${ic('check', 'xs')}</span>
@@ -1128,14 +1149,16 @@ function payOpen(o) {
     <div class="cap">2 · Прикрепите скриншот перевода</div>
     <button class="drop" data-act="pay-file" id="pay-drop">${ic('image')}<span>Выбрать скриншот</span></button>
     <input type="file" id="pay-input" accept="image/*" hidden>
-    <div class="cta-wrap"><button class="pill" id="pay-send" data-act="pay-send" disabled>Отправить на проверку</button></div>`);
+    <div class="cta-wrap"><button class="pill" id="pay-send" data-act="pay-send" disabled>${S.me.credit_ok && !o.gift && !o.upgrade ? 'Я перевёл' : 'Отправить на проверку'}</button></div>`);
   $('#pay-input').onchange = e => { payFile = e.target.files[0] || null; const d = $('#pay-drop');
     if (payFile) { d.classList.add('has'); d.innerHTML = `<img src="${URL.createObjectURL(payFile)}" alt=""><span>Скриншот выбран<br><small style="color:var(--dim)">нажмите, чтобы заменить</small></span>`; $('#pay-send').disabled = false; haptic(); } };
 }
 async function paySend(btn) {
   await busy(btn, async () => {
     const fd = new FormData(); fd.append('tariff_id', payCtx.tariffId); fd.append('screenshot', payFile); if (payCtx.upgrade) fd.append('upgrade', '1');
-    await api('/api/pay', { body: fd }); await reloadMe(); sheetClose(); haptic('ok'); toast('Отправлено на проверку', 'check'); go('home', true);
+    await api('/api/pay', { body: fd }); await reloadMe(); sheetClose(); haptic('ok');
+    if (!(S.me.sub.credit_until > Date.now())) toast('Отправлено на проверку', 'check');   // VPN включился сразу — это видно по кругу, без надписи
+    go('home', true);
   });
 }
 
@@ -3638,7 +3661,7 @@ function appDockHtml() {
   return `<button class="pill ap-pw" data-act="vpn-toggle">${ic('power', 's')}Включить VPN</button>`;
 }
 function appHome(el, st) {
-  if (!appVpnOk() || (!isAdm() && st !== 'ok' && st !== 'fresh')) return;
+  if (!appVpnOk() || (!isAdm() && !['ok', 'fresh', 'credit', 'grace'].includes(st))) return;   // «в долг» и льгота — VPN работает
   dock(appDockHtml());
 }
 /* перерисовать только строку состояния и кнопку — без перерисовки экрана (кольцо и цифры не прыгают) */

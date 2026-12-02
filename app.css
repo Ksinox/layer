@@ -637,6 +637,16 @@ body.solo.has-dock #view > .screen { padding-bottom: calc(var(--safe-bottom) + 1
   background: rgb(var(--fc)); color: #fff; box-shadow: 0 6px 22px rgba(var(--fc), .45); animation: flagIn .5s var(--ease) .5s both, flagGlow 2.6s ease-in-out 1s infinite; }
 .ring-flag.warn { --fc: 255, 178, 63; color: #1d1400; }
 .ring-flag:active { transform: translateX(-50%) scale(.96); }
+/* «в долг»: маленькие часы до проверки оплаты — на кольце под «дней осталось», значок мягко дышит */
+.ring .cr { display: inline-flex; align-items: center; justify-content: center; gap: 5px; margin-top: 7px; font-size: 14px; font-weight: 650;
+  color: var(--accent); font-variant-numeric: tabular-nums; animation: gpFrom .9s var(--ease) .6s both; }
+.ring .cr svg { filter: drop-shadow(0 0 5px rgba(184, 243, 60, .55)); animation: crBreath 2.8s ease-in-out 1.5s infinite; }
+@keyframes gpFrom { from { opacity: 0; transform: translateY(5px); } }   /* появление строки под цифрой на кольце */
+@keyframes crBreath { 50% { opacity: .55; filter: drop-shadow(0 0 1px rgba(184, 243, 60, .2)); } }
+/* APK в льготе: «Продлить» под кругом (внизу — кнопка VPN) */
+.renew-cta { display: flex; justify-content: center; margin-top: 14px; animation: cpIn .6s var(--ease) .35s both; }
+.renew-cta .pill { width: auto; padding: 0 22px; }
+@media (prefers-reduced-motion: reduce) { .ring .cr, .ring .cr svg, .renew-cta { animation: none; } }
 @keyframes flagIn { from { opacity: 0; transform: translateX(-50%) translateY(10px) scale(.9); } }
 @keyframes flagGlow { 50% { box-shadow: 0 6px 30px rgba(var(--fc), .7), 0 0 0 5px rgba(var(--fc), .14); } }
 /* простое объяснение по пунктам */
