@@ -209,6 +209,7 @@ const P = {
   layers: '<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/>',
   key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9"/><path d="m16 7 3 3"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  user: '<circle cx="12" cy="8" r="3.8"/><path d="M4.8 20.2c.8-3.900 3.600-6.100 7.200-6.100s6.400 2.200 7.200 6.100"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.4 3.2-5.5 6.5-5.5s5.900 2.100 6.500 5.500"/><path d="M16 4.800a3.500 3.500 0 0 1 0 6.400"/><path d="M18.500 14.800c1.700.800 2.700 2.600 3 5.200"/>',
   chev: '<path d="m9 6 6 6-6 6"/>',
   back: '<path d="M19 12H5"/><path d="m11 6-6 6 6 6"/>',
@@ -334,14 +335,14 @@ function tone(sub) { /* цвет состояния: свечение и кол�
   if (sub.days_left <= 3) return '255, 178, 63';
   return '184, 243, 60';
 }
-function ring(left, total, big, glow) {
+function ring(left, total, big, glow, from, uw = daysW, extra = '') {   // from — «от Игоря» под цифрой (подарочный срок); uw — слово к числу (дни, часы); extra — строка под ним
   const size = big ? 236 : 40, sw = big ? 14 : 4, r = (size - sw) / 2, c = 2 * Math.PI * r;
   const inf = left === null;
   const frac = inf ? 1 : total > 0 ? Math.max(0, Math.min(1, left / total)) : 0;
   return `<div class="ring ${big ? '' : 'mini'}" style="--glow:${glow}">
     <svg viewBox="0 0 ${size} ${size}"><circle class="track" cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${sw}"/>
     <circle class="bar" cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${sw}" stroke-dasharray="${c}" stroke-dashoffset="${c}" data-off="${c * (1 - frac)}"/></svg>
-    <div class="mid num">${inf ? (big ? `<div class="big">∞</div><div class="unit">без срока</div>` : '<span class="inf">∞</span>') : big ? `<div class="big">${roll('ring', left, true)}</div><div class="unit">${daysW(left)} осталось</div>` : left}</div></div>`;
+    <div class="mid num">${inf ? (big ? `<div class="big">∞</div><div class="unit">без срока</div>` : '<span class="inf">∞</span>') : big ? `<div class="big">${roll('ring', left, true)}</div><div class="unit">${uw(left)} осталось</div>${from ? `<div class="from">от ${esc(from)}</div>` : ''}${extra}` : left}</div></div>`;
 }
 const animateRings = root => requestAnimationFrame(() => requestAnimationFrame(() => root.querySelectorAll('.ring .bar').forEach(b => { b.style.strokeDashoffset = b.dataset.off; })));
 const row = (icon, title, sub, right, act, extra = '') => `<${act ? 'button' : 'div'} class="row" ${act ? `data-act="${act}"` : ''} ${extra}>
@@ -745,6 +746,8 @@ const STORE = {
 function cState() {
   const { sub, pending } = S.me;
   if (!sub.has_key) return pending ? 'pending' : 'new';
+  if (sub.credit_until > Date.now()) return 'credit';   // «Я перевёл» — VPN уже работает, оплату проверяем
+  if (sub.grace_until > Date.now()) return 'grace';     // срок кончился, льготные 48 ч — VPN работает
   if (sub.exp && sub.exp < Date.now()) return 'expired';
   if (!sub.active) return 'off';
   if (!sub.devices.some(d => d.used)) return 'fresh';
@@ -752,8 +755,9 @@ function cState() {
 }
 function clientGlow() {
   const st = cState(), sub = S.me.sub;
-  if (st === 'expired' || st === 'off') return '255, 77, 94';
+  if (st === 'expired' || st === 'off' || st === 'grace') return '255, 77, 94';
   if (st === 'new' || st === 'pending') return '150, 150, 160';
+  if (st === 'credit') return '184, 243, 60';
   if (!sub.unlim && sub.days_left <= 7) return '255, 178, 63';
   return '184, 243, 60';
 }
@@ -766,12 +770,12 @@ function scrHome(el) {
   const top = `<div class="nav"><div class="brand">${srvIc(clientGlow())}${brandWm(server.name)}</div><span class="nav-r"><span class="chip">${flag(server.country)}${esc(countryName(server))}</span>${ntOn() ? bellHtml() : ''}</span></div>`;
   if (st === 'new') return APP ? appHomeNew(el, top) : homeNew(el, top);
   if (st === 'pending') return homePending(el, top);
-  el.innerHTML = top + heroBlock(st) + giftCta(st) + alertCard(st) + devicesBlock(st) + extrasBlock(st);   // без плашек-статусов (решение владельца)
-  animateRings(el);
+  el.innerHTML = top + heroBlock(st) + renewCta(st) + giftCta(st) + alertCard(st) + gpBlock() + devicesBlock(st) + extrasBlock(st);   // без плашек-статусов (решение владельца)
+  animateRings(el); crTick(st);
   const soon = st === 'ok' && !sub.unlim && sub.days_left <= 7;
   if (st === 'fresh') dock(`<button class="pill" data-act="flow-start">${ic('bolt', 's')}Подключить VPN</button>`);
   else if (pending) dock('');
-  else if (st === 'expired' || soon) { const t = tierList(sub.max_devices)[0]; dock(`<button class="pill" data-act="renew">${S.me.user.gift_from ? 'Оформить подписку' : 'Продлить'}${t ? ' от ' + rub(t.price) : ''}</button>`); }
+  else if (st === 'expired' || st === 'grace' || soon) dock(renewBtn());
   else if (st === 'off') dock(`<button class="pill dark" data-act="support">${ic('chat', 's')}Написать в поддержку</button>`);
   if (APP) appHome(el, st);   // APK: вместо «Подключить VPN» по инструкции — одна кнопка «Включить VPN»
   if (st === 'ok') giftNudge();
@@ -779,13 +783,21 @@ function scrHome(el) {
 
 /* Главное для клиента — сколько дней осталось: большое кольцо, как было. Под ним — работает ли VPN прямо сейчас. */
 function heroBlock(st) {
-  const { sub } = S.me, g = clientGlow();
+  const { sub, pending } = S.me, g = clientGlow();
+  if (st === 'credit' || st === 'grace') {   // VPN работает сверх оплаченного: «в долг» до проверки или льготные 48 ч
+    const cr = st === 'credit', n = cr ? sub.days_left + ((pending && pending.days) || 0) : Math.max(1, Math.ceil((sub.grace_until - Date.now()) / 36e5));
+    const clock = cr ? `<div class="cr">${ic('clock', 'xs')}<span class="cr-t">${crLeft()}</span></div>` : '';   // маленькие часы до проверки — на кольце
+    return `<div class="hero" style="--glow:${g}"><span class="halo h3"></span><span class="halo h2"></span><span class="halo h1"></span>
+      <div class="ring-w">${ring(n, cr ? n : 48, true, g, '', cr ? daysW : hoursW, clock)}</div></div>
+    <div class="status"><b>${cr ? 'Проверяем оплату' : 'Подписка закончилась'}</b><span>${cr ? (pending ? `${esc(pending.title)} · ${rub(pending.amount)}` : '') : dLong(sub.exp)}</span></div>`;
+  }
   const left = sub.unlim ? null : st === 'expired' || st === 'off' ? 0 : sub.days_left;
   let title, hint;
   if (st === 'expired') { title = S.me.user.gift_from ? 'Подарочная неделя закончилась' : 'Подписка закончилась'; hint = dLong(sub.exp); }
   else if (st === 'off') { title = 'Доступ приостановлен'; hint = ''; }
   else if (sub.unlim) { title = 'Доступ без срока'; hint = ''; }
   else if (S.me.user.gift_from) { title = 'Неделя в подарок'; hint = `от ${esc(S.me.user.gift_from)} · до ${dLong(sub.exp)}`; }
+  else if (GP() && GP().from) { title = sub.days_left <= 7 ? 'Скоро закончится' : 'Подписка в подарок'; hint = 'Оплачено до ' + dLong(sub.exp); }
   else if (S.me.gift && S.me.gift.free) { title = 'Бесплатно за друзей'; hint = 'Пока с вами ' + S.me.gift.paid + ' ' + plural(S.me.gift.paid, 'друг', 'друга', 'друзей') + ' с подпиской'; }
   else if (sub.days_left <= 7) { title = 'Скоро закончится'; hint = 'Оплачено до ' + dLong(sub.exp); }
   else { title = 'Подписка активна'; hint = 'Оплачено до ' + dLong(sub.exp); }
@@ -793,9 +805,19 @@ function heroBlock(st) {
   const iss = st === 'ok' ? splitIssue() : '';
   const flag = iss ? `<button class="ring-flag ${iss === 'new' ? 'warn' : 'dng'}" data-act="split-open">${ic('alert', 's')}${({ block: 'Скачайте новый список', load: 'Загрузите список в AmneziaVPN', new: 'Вышел новый список' })[iss]}</button>` : '';
   return `<div class="hero" style="--glow:${g}"><span class="halo h3"></span><span class="halo h2"></span><span class="halo h1"></span>
-      <div class="ring-w">${ring(left, sub.total_days, true, g)}${flag}</div></div>
+      <div class="ring-w">${ring(left, sub.total_days, true, g, (st === 'ok' || st === 'fresh') && !sub.unlim && GP() ? GP().from : '')}${flag}</div></div>
     <div class="status"><b>${title}</b><span>${hint}</span></div>`;
 }
+const hoursW = n => plural(n, 'час', 'часа', 'часов');
+/* «в долг»: сколько осталось до проверки — часы:минуты на кольце, тикают раз в 20 с */
+const crLeft = () => { const m = Math.max(0, Math.floor(((S.me.sub.credit_until || 0) - Date.now()) / 6e4)); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
+function crTick(st) {
+  clearInterval(S.crT); if (st !== 'credit') return;
+  S.crT = setInterval(() => { const t = $('.cr-t'); if (!t) return clearInterval(S.crT); t.textContent = crLeft(); }, 20000);
+}
+const renewBtn = (cls = '') => { const t = tierList(S.me.sub.max_devices)[0]; return `<button class="pill ${cls}" data-act="renew">${S.me.user.gift_from ? 'Оформить подписку' : 'Продлить'}${t ? ' от ' + rub(t.price) : ''}</button>`; };
+// APK в льготе: внизу — кнопка VPN (он ещё работает), «Продлить» — под кругом
+const renewCta = st => APP && st === 'grace' && appVpnOk() ? `<div class="renew-cta">${renewBtn()}</div>` : '';
 /* Понятные названия вместо адресов: online.sberbank.ru → Сбербанк */
 const SITES = { sberbank: 'Сбербанк', sber: 'Сбербанк', gosuslugi: 'Госуслуги', ozon: 'Ozon', wildberries: 'Wildberries', wb: 'Wildberries', tinkoff: 'Т-Банк',
   tbank: 'Т-Банк', vtb: 'ВТБ', alfabank: 'Альфа-Банк', gazprombank: 'Газпромбанк', raiffeisen: 'Райффайзенбанк', sovcombank: 'Совкомбанк', pochtabank: 'Почта Банк',
@@ -829,7 +851,8 @@ function alertCard(st) {
   const { sub, pending, split } = S.me;
   const card = (cls, icon, title, text, acts) => `<div class="alert ${cls}"><span class="ic">${ic(icon)}</span><div class="tx"><b>${title}</b>${text ? `<span>${text}</span>` : ''}${acts ? `<div class="acts">${acts}</div>` : ''}</div></div>`;
   // подписка уже идёт — значит, это продление или доплата; первая оплата сюда не попадает (там свой экран ожидания)
-  if (pending) return st === 'expired' || st === 'off'
+  if (st === 'credit') return '';   // «Проверяем оплату» — уже под кругом
+  if (pending) return st === 'expired' || st === 'off' || st === 'grace'
     ? card('', 'clock', 'Проверяем оплату', `${esc(pending.title)} · ${rub(pending.amount)}`)
     : card('', 'clock', pending.upgrade ? 'Проверяем доплату' : 'Проверяем продление', `${esc(pending.title)} · ${rub(pending.amount)}`);
   if (st !== 'ok') return '';
@@ -960,6 +983,126 @@ const giftShare = el => busy(el, async () => {
   PF.openTg(r.share);
 });
 
+/* ---------------- подарочный срок (core.giftpay_*) ----------------
+   Клиент оплачивает другому человеку 1, 3 или 12 месяцев: в окне тарифа переключатель «себе / в подарок» (значки человек и подарок).
+   Владелец подтвердил оплату — подарок на главной: «Отправить» → меню телефона, текст «Вам подарили подписку на N месяцев!» и свой
+   комментарий. Получатель — без Telegram (страница /gift/<код>); у него на круге «от Игоря». Подаренному можно продлить срок отсюда же.
+   С 15 декабря по 8 января (season = 'ny') — новогодний слой ny.js в окне подарка. */
+const GP = () => (S.me && S.me.giftpay) || null;
+const gpCan = () => { const g = GP(); return !!(g && g.on && g.tariffs && g.tariffs.length) && !S.me.guest; };
+const gpList = () => (GP() && GP().list) || [];
+const gpNY = () => !!(GP() && GP().season === 'ny');
+const gpTariffs = () => GP().tariffs.map(id => S.me.tariffs.find(t => t.id === id)).filter(Boolean);
+const monthsW = n => plural(n, 'месяц', 'месяца', 'месяцев');
+const gpM = x => `${x.months} ${monthsW(x.months)}`;
+/* бегунок переключателя едет из прежнего положения: шторка перерисовывается целиком, поэтому рисуем «как было» и сдвигаем кадром позже */
+const gpFlipNow = () => { const sw = $('#sheet .gp-sw'); S.gpFlip = null; if (sw) requestAnimationFrame(() => requestAnimationFrame(() => sw.classList.toggle('on-gift', sw.dataset.to === '1'))); };
+const gpSwitch = on => `<div class="gp-sw ${(S.gpFlip == null ? on : S.gpFlip) ? 'on-gift' : ''}" data-to="${on ? 1 : 0}"><i class="gp-th"></i>
+  <button class="${on ? '' : 'on'}" data-act="gp-mode" data-m="self" aria-pressed="${!on}" aria-label="Себе">${ic('user')}</button>
+  <button class="${on ? 'on' : ''}" data-act="gp-mode" data-m="gift" aria-pressed="${on}" aria-label="В подарок">${ic('gift')}</button></div>`;
+const gpHead = (title, on) => gpCan() ? `<div class="gp-head"><h2>${title}</h2>${gpSwitch(on)}</div>` : `<h2>${title}</h2>`;
+function gpPlanSheet(burst) {
+  const list = gpTariffs(); if (!list.length) { S.gpMode = 'self'; return planSheet(S.planKind || 'buy'); }
+  const to = S.gpTo ? gpList().find(x => x.state === 'claimed' && x.to === S.gpTo) : null;
+  if (!list.find(t => t.id === S.gpT)) S.gpT = (list.find(t => t.days >= 85 && t.days <= 95) || list[0]).id;
+  const cur = list.find(t => t.id === S.gpT), base = Math.max(...list.map(t => t.price / t.days));
+  sheet(`${gpHead(to ? 'Продлить подарок' : 'В подарок', true)}
+    ${to ? `<p class="sub">${esc(to.name)}${to.exp ? ' · до ' + dLong(to.exp) : ''}</p>` : ''}
+    <div class="gp-tl ${burst ? 'in' : ''}">${list.map((t, i) => { const save = Math.round((1 - t.price / t.days / base) * 100), pm = Math.round(t.price / t.days * 30);
+      return `<button class="tariff ${t.id === cur.id ? 'on' : ''}" style="--i:${i}" data-act="gp-pick" data-id="${t.id}"><span class="radio">${ic('check', 'xs')}</span>
+        <span class="t"><b>${esc(t.title)}${save >= 3 ? `<span class="badge">−${save}%</span>` : ''}</b><small>${t.days} ${daysW(t.days)}</small></span>
+        <span class="p num"><b>${rub(t.price)}</b>${t.days > 45 ? `<small>${rub(pm)} / мес</small>` : ''}</span></button>`; }).join('')}</div>
+    <div class="cta-wrap"><button class="pill" data-act="gp-pay">${ic('gift', 's')}Оплатить ${rub(cur.price)}</button></div>`);
+  if (gpNY()) nyAttach(burst ? () => $('#sheet .gp-sw [data-m=gift]') : null);
+}
+function gpRenew(to) { S.gpMode = 'gift'; S.gpTo = to || ''; gpPlanSheet(); }
+/* подарки дарителя на главной: на проверке → «Отправить» → ждёт получателя → получатель со своим кругом дней (нажать — продлить) */
+function gpBlock() {
+  const l = gpList(); if (!l.length) return '';
+  const r = x => {
+    if (x.state === 'pending') return row(['clock', ''], x.name ? `${esc(x.name)} · ${gpM(x)}` : `${gpM(x)} в подарок`, 'на проверке');
+    if (x.state === 'ready') return `<button class="row gp-ready" data-act="gp-open" data-id="${x.id}"><span class="ic acc gp-ic">${ic('gift')}</span>
+      <span class="tx"><b>${gpM(x)} в подарок</b></span><span class="gp-go">${ic('send', 's')}Отправить</span></button>`;
+    if (x.state === 'sent') return row(['send', 'acc'], `${gpM(x)} в подарок`, 'ждёт получателя', '', 'gp-open', `data-id="${x.id}"`);
+    if (x.state === 'back') return row(['gift', ''], `${gpM(x)} в подарок`, 'вернулся к вам');
+    const left = x.active ? Math.max(0, Math.ceil((x.exp - Date.now()) / 864e5)) : 0;
+    return `<button class="row" data-act="gp-who" data-to="${esc(x.to)}">${avatar(x.name, x.claimed)}<span class="tx"><b>${esc(x.name)}</b>
+      <small>${x.active ? 'до ' + dLong(x.exp) : 'подписка закончилась'}</small></span>
+      <span class="gp-rg">${ring(left, Math.max(left, x.total || x.days || 30), false, x.active ? (left <= 3 ? '255, 178, 63' : '184, 243, 60') : '255, 77, 94')}</span><span class="chev">${ic('chev', 's')}</span></button>`;
+  };
+  return `<div class="cap">Подарки</div><div class="group gp-list">${l.map(r).join('')}</div>`;
+}
+/* отправить подарок: сообщение как в мессенджере — первая строка готова, дальше свой комментарий (не обязателен) */
+function gpSendSheet(id) {
+  const x = gpList().find(v => v.id === id); if (!x) return;
+  sheet(`<div class="gq gp-s"><div class="gq-ic"><span class="gq-halo"></span>${ic('gift')}</div><h2>${gpM(x)} в подарок</h2>
+    <label class="gp-msg"><b>Вам подарили подписку на ${gpM(x)}!</b>
+      <textarea id="gp-note" rows="2" maxlength="300" placeholder="Комментарий" aria-label="Комментарий">${esc(x.note || '')}</textarea>
+      <span class="gp-url">${esc((x.link || '').replace(/^https?:\/\//, ''))}</span></label>
+    <div class="cta-wrap"><div class="cta-ic"><button class="pill" data-act="gp-send" data-id="${id}">${ic('send', 's')}Отправить</button>
+      <button class="cpb icb" data-act="gp-copy" data-id="${id}" aria-label="Скопировать" title="Скопировать">${ic('copy')}${ic('check')}</button></div></div></div>`);
+  const ta = $('#gp-note'); if (ta) { const fit = () => { ta.style.height = 'auto'; ta.style.height = Math.min(160, ta.scrollHeight) + 'px'; }; ta.oninput = fit; fit(); }
+  if (gpNY()) nyAttach();
+}
+const gpMsg = (x, note) => `Вам подарили подписку на ${gpM(x)}!` + (note.trim() ? '\n\n' + note.trim() : '') + '\n\n' + x.link;
+const gpSend = el => busy(el, async () => {
+  const id = +el.dataset.id, x = gpList().find(v => v.id === id), note = ($('#gp-note') || {}).value || '';
+  const native = !!(navigator.share || (APP && NATIVE.share)), tgS = !native && !!(tg && tg.shareMessage && tg.isVersionAtLeast && tg.isVersionAtLeast('8.0'));
+  const r = await api('/api/giftpay/send', { body: { id, note, tg: tgS ? 1 : 0 } });
+  nyBurst(el);
+  if (r.id && tgS) tg.shareMessage(r.id, sent => { if (sent) { haptic('ok'); toast('Подарок отправлен', 'check'); } });
+  else sendText(r.text + '\n\n' + r.link);
+  if (x) { x.note = note; if (x.state === 'ready') x.state = 'sent'; }
+  setTimeout(() => reloadMe().then(() => { if (!SH.open && !S.stack.length) go('home', true); }).catch(() => {}), 1500);
+});
+function gpOpen(to) {   // ?open=giftpay — из уведомления: «подарок готов» или «продлить подарок»
+  if (!GP()) return;
+  if (to && gpList().some(x => x.state === 'claimed' && x.to === to)) return gpRenew(to);
+  const x = gpList().find(v => v.state === 'ready') || gpList().find(v => v.state === 'sent');
+  if (x) gpSendSheet(x.id);
+}
+/* новогодний слой (ny.js — грузим только в сезон и только когда нужен) живёт в шапке шторки, пока там окно подарка */
+const NY_V = 'dev';
+const nyLoad = () => S.nyP || (S.nyP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'ny.js?v=' + NY_V; s.async = true;
+  s.onload = () => (window.NY ? res() : rej()); s.onerror = () => { S.nyP = null; rej(); }; document.head.appendChild(s); }));
+function nyAttach(burstEl) {
+  const p = shP();
+  if (S.ny) { p.prepend(S.ny.host); nyWatch(); if (burstEl) nyBurst(burstEl); return; }
+  nyLoad().then(() => {
+    if (!$('#sheet').classList.contains('open') || S.ny) return;
+    const host = document.createElement('div'); host.className = 'ny-host'; shP().prepend(host);
+    try { S.ny = { host, inst: window.NY.mount(host, { mode: 'sheet' }) }; } catch (e) { host.remove(); return; }
+    nyWatch(); if (burstEl) nyBurst(burstEl);
+  }).catch(() => {});
+}
+function nyWatch() { clearInterval(S.nyW); S.nyW = setInterval(() => { if (S.ny && (!S.ny.host.isConnected || !$('#sheet').classList.contains('open'))) nyDetach(); }, 400); }
+function nyDetach() { clearInterval(S.nyW); if (!S.ny) return; try { S.ny.inst.destroy(); } catch (e) { /* уже */ } S.ny.host.remove(); S.ny = null; }
+function nyBurst(el) {
+  if (typeof el === 'function') el = el();
+  if (!S.ny || !el || !S.ny.inst.burst) return;
+  const a = el.getBoundingClientRect(), b = S.ny.host.getBoundingClientRect();
+  try { S.ny.inst.burst(a.left + a.width / 2 - b.left, a.top + a.height / 2 - b.top); } catch (e) { /* нет */ }
+}
+/* владельцу: включить подарочный срок для всех, новогодний режим (авто по датам / вкл / выкл) и его даты, кто кому дарил */
+const gpDM = v => { const m = String(v || '').match(/^(?:\d{4}-)?(\d{2})-(\d{2})$/); return m ? `${m[2]}.${m[1]}` : ''; };
+const gpMD = v => { const m = String(v || '').trim().match(/^(\d{1,2})[.\/\- ](\d{1,2})$/); return m ? `${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : null; };
+async function pgGiftPayAdmin(el) {
+  el.innerHTML = `<div class="skel" style="height:200px"></div><div class="skel"></div>`;
+  let d; try { d = await api('/api/admin/giftpay'); } catch (e) { return fail(e); }
+  S.gpA = d;
+  const st = { ready: 'ещё не отправлен', sent: 'отправлен, ждёт', claimed: 'получен', back: 'не открыли — дни вернулись' };
+  el.innerHTML = `<h1 class="large">Подарочный срок</h1>
+    <div class="group"><button class="row" data-act="gpa-on"><span class="ic ${d.on ? 'acc' : ''}">${ic('gift')}</span><span class="tx"><b>Для всех клиентов</b></span><span class="switch ${d.on ? 'on' : ''}"></span></button></div>
+    <div class="cap">Новый год${d.season ? ' · сейчас идёт' : ''}</div>
+    <div class="seg">${[['auto', 'По датам'], ['on', 'Включён'], ['off', 'Выключен']].map(([k, t]) => `<button class="${d.ny_mode === k ? 'on' : ''}" data-act="gpa-mode" data-m="${k}">${t}</button>`).join('')}</div>
+    <div class="gpa-dates"><span><label class="f">С</label><input class="field num" id="gpa-from" inputmode="decimal" maxlength="5" placeholder="15.12" value="${gpDM(d.ny_from)}"></span>
+      <span><label class="f">По</label><input class="field num" id="gpa-to" inputmode="decimal" maxlength="5" placeholder="08.01" value="${gpDM(d.ny_to)}"></span></div>
+    <div class="cta-wrap"><button class="pill dark" data-act="gpa-save">Сохранить даты</button></div>
+    <div class="cap">Подарки</div>${d.gifts.length ? `<div class="group">${d.gifts.map(x => row(['gift', x.state === 'claimed' ? 'acc' : ''],
+      `${esc(x.from)} → ${esc(x.name || '…')} · ${x.months} ${monthsW(x.months)}`, `${st[x.state] || ''} · ${dLong(x.created * 1000)}${x.demo ? ' · демо' : ''}`,
+      '', x.key ? 'a-user' : '', x.key ? `data-key="${esc(x.key)}"` : '')).join('')}</div>` : '<div class="note">Пока никто не дарил.</div>'}`;
+}
+
 /* Не купил: что это и сколько стоит, одна кнопка */
 function homeNew(el, top) {
   const multi = tiersAll().length > 1, from = monthFrom();
@@ -971,7 +1114,7 @@ function homeNew(el, top) {
       ${row(['globe', 'acc'], 'Сервер: ' + esc(countryName(S.me.server)), 'свой сервер, не общий бесплатный')}
       ${multi ? row(['users', 'acc'], 'Ключ на каждое устройство', 'телефон, ноутбук, близкие — на одном тарифе') : ''}
     </div>
-    ${from ? `<p class="price-l">от <b class="num">${rub(from)}</b> в месяц</p>` : ''}`;
+    ${from ? `<p class="price-l">от <b class="num">${rub(from)}</b> в месяц</p>` : ''}${gpBlock()}`;
   dock(`<button class="pill" data-act="buy">Подключить VPN</button>`);
 }
 
@@ -1076,12 +1219,13 @@ function planSheet(kind) {
   const { sub } = S.me, tiers = tiersAll();
   if (!tiers.length) return toast('Тарифов пока нет — напишите в поддержку', 'info');
   S.planKind = kind;
+  if (S.gpMode === 'gift' && gpCan()) return gpPlanSheet();   // переключатель «в подарок»
   if (!tiers.includes(S.planDev)) S.planDev = tiers.includes(sub.max_devices) ? sub.max_devices : tiers[0];
   const list = tierList(S.planDev);
   if (!list.find(t => t.id === S.tariff)) S.tariff = (list.find(t => t.days === (sub.period_days || 30)) || list[0]).id;
   const cur = list.find(t => t.id === S.tariff), base = Math.max(...list.map(t => t.price / t.days)), tooMany = sub.devices.length > S.planDev;
-  sheet(`<h2>${kind === 'buy' ? 'Выберите тариф' : 'Продление'}</h2>
-    ${kind !== 'buy' && sub.active ? `<p class="sub">сейчас до ${dLong(sub.exp)}</p>` : ''}
+  sheet(`${gpHead(kind === 'buy' ? 'Выберите тариф' : 'Продление', false)}
+    ${kind !== 'buy' && sub.active && sub.exp > Date.now() ? `<p class="sub">сейчас до ${dLong(sub.exp)}</p>` : ''}
     ${tiers.length > 1 ? `<div class="seg">${tiers.map(n => `<button class="${n === S.planDev ? 'on' : ''}" data-act="plan-dev" data-n="${n}">${n === 1 ? '1 устройство' : 'До ' + n + ' ' + devW(n)}</button>`).join('')}</div>` : ''}
     ${list.map(t => { const save = Math.round((1 - t.price / t.days / base) * 100), pm = Math.round(t.price / t.days * 30);
       return `<button class="tariff ${t.id === S.tariff ? 'on' : ''}" data-act="pick" data-id="${t.id}"><span class="radio">${ic('check', 'xs')}</span>
@@ -1122,20 +1266,24 @@ function payOpen(o) {
     ${extra ? `<div class="note" style="margin-top:10px">${esc(extra)}</div>` : ''}`
     : `<div class="note">${esc(det) || 'Реквизиты пока не указаны — напишите в поддержку.'}</div>
     ${oldPhone ? `<div class="reqs" style="margin-top:10px">${cpField('Номер телефона', esc(fmtPhone(oldPhone)), oldPhone, 'big')}</div>` : ''}`;
-  sheet(`<h2>${rub(amount)}</h2><p class="sub">${o.upgrade ? `Тариф до ${t.devices} ${devW(t.devices)} · срок не меняется` : `${esc(t.title)} · ${t.days} ${daysW(t.days)} · ${(t.devices || 1) === 1 ? '1 устройство' : 'до ' + t.devices + ' ' + devW(t.devices)}`}</p>
+  const gto = o.gift && o.to ? gpList().find(x => x.state === 'claimed' && x.to === o.to) : null;
+  sheet(`<h2>${rub(amount)}</h2><p class="sub">${o.gift ? `${ic('gift', 'xs')} ${esc(t.title)}${gto ? ' · ' + esc(gto.name) : ''}` : o.upgrade ? `Тариф до ${t.devices} ${devW(t.devices)} · срок не меняется` : `${esc(t.title)} · ${t.days} ${daysW(t.days)} · ${(t.devices || 1) === 1 ? '1 устройство' : 'до ' + t.devices + ' ' + devW(t.devices)}`}</p>
     <div class="cap" style="margin-top:6px">1 · Переведите ${rub(amount)} по номеру телефона</div>
     ${req}
     <div class="cap">2 · Прикрепите скриншот перевода</div>
     <button class="drop" data-act="pay-file" id="pay-drop">${ic('image')}<span>Выбрать скриншот</span></button>
     <input type="file" id="pay-input" accept="image/*" hidden>
-    <div class="cta-wrap"><button class="pill" id="pay-send" data-act="pay-send" disabled>Отправить на проверку</button></div>`);
+    <div class="cta-wrap"><button class="pill" id="pay-send" data-act="pay-send" disabled>${S.me.credit_ok && !o.gift && !o.upgrade ? 'Я перевёл' : 'Отправить на проверку'}</button></div>`);
   $('#pay-input').onchange = e => { payFile = e.target.files[0] || null; const d = $('#pay-drop');
     if (payFile) { d.classList.add('has'); d.innerHTML = `<img src="${URL.createObjectURL(payFile)}" alt=""><span>Скриншот выбран<br><small style="color:var(--dim)">нажмите, чтобы заменить</small></span>`; $('#pay-send').disabled = false; haptic(); } };
 }
 async function paySend(btn) {
   await busy(btn, async () => {
     const fd = new FormData(); fd.append('tariff_id', payCtx.tariffId); fd.append('screenshot', payFile); if (payCtx.upgrade) fd.append('upgrade', '1');
-    await api('/api/pay', { body: fd }); await reloadMe(); sheetClose(); haptic('ok'); toast('Отправлено на проверку', 'check'); go('home', true);
+    if (payCtx.gift) { fd.append('gift', '1'); if (payCtx.to) fd.append('gift_to', payCtx.to); }   // подарочный срок другому человеку
+    await api('/api/pay', { body: fd }); await reloadMe(); sheetClose(); haptic('ok');
+    if (!(S.me.sub.credit_until > Date.now())) toast('Отправлено на проверку', 'check');   // VPN включился сразу — это видно по кругу, без надписи
+    go('home', true);
   });
 }
 
@@ -1851,6 +1999,7 @@ function pgHub(el) {
       ${row('split', 'Банки без VPN', sl.has_file ? 'список сайтов · обновлён ' + dShort(sl.updated * 1000) : 'список не загружен', '', 'a-split')}
       ${row('book', 'Инструкции', `${gs.length} ${plural(gs.length, 'инструкция', 'инструкции', 'инструкций')}`, '', 'a-guides')}
       ${row('gift', 'Подарок другу', S.me.gift && S.me.gift.on ? `неделя другу · +${S.me.gift.first} дней за оплату` : 'выключено', '', 'a-gift')}
+      ${row(['gift', GP() && GP().season ? 'acc' : ''], 'Подарочный срок', GP() && GP().season ? 'новогодний режим' : '1, 3, 12 месяцев другому', '', 'a-giftpay')}
       ${row('android', 'Приложение для Android', '', '', 'a-apk')}
       ${row('globe', 'Название и страна', `${esc(sv.name)} · ${esc(countryName(sv))}`, '', 'set-basics')}</div>
     <div class="cap">Сервер</div><div class="group">
@@ -2605,6 +2754,22 @@ const A = {
   'gift-open': () => { haptic(); giftSheet(); },
   'gift-quick': () => { haptic(); giftQuick(); },
   'gift-send': el => giftSend(el),
+  'gp-mode': el => { const g = el.dataset.m === 'gift'; if ((S.gpMode === 'gift') === g) return; S.gpFlip = !g; S.gpMode = g ? 'gift' : 'self'; hapticSel();
+    if (g) { S.gpTo = ''; gpPlanSheet(true); } else { nyDetach(); planSheet(S.planKind || 'buy'); } gpFlipNow(); },
+  'gp-pick': el => { S.gpT = +el.dataset.id; haptic(); gpPlanSheet(); },
+  'gp-pay': () => payOpen({ tariffId: S.gpT, gift: true, to: S.gpTo || '' }),
+  'gp-open': el => gpSendSheet(+el.dataset.id),
+  'gp-who': el => { haptic(); gpRenew(el.dataset.to); },
+  'gp-send': el => gpSend(el),
+  'gp-copy': el => { const x = gpList().find(v => v.id === +el.dataset.id); if (!x) return; copy(gpMsg(x, ($('#gp-note') || {}).value || '')); cpFlash(el); haptic('ok'); },
+  'a-giftpay': () => push(pgGiftPayAdmin),
+  'gpa-on': el => busy(el, async () => { await api('/api/admin/giftpay', { body: { on: S.gpA && S.gpA.on ? 0 : 1 } }); haptic('ok'); repaint(); }),
+  'gpa-mode': el => busy(el, async () => { await api('/api/admin/giftpay', { body: { ny_mode: el.dataset.m } }); hapticSel(); await reloadMe(); repaint(); }),
+  'gpa-save': el => busy(el, async () => {
+    const a = gpMD($('#gpa-from').value), b = gpMD($('#gpa-to').value);
+    if (!a || !b) throw new Error('Даты — день и месяц, например 15.12 и 08.01');
+    await api('/api/admin/giftpay', { body: { ny_from: a, ny_to: b } }); await reloadMe(); haptic('ok'); toast('Сохранено', 'check'); repaint();
+  }),
   'gift-share': el => giftShare(el), 'ga-share': el => giftShare(el),
   'gift-copy': el => { copy(S.me.gift.link); cpFlash(el); },
   'gift-save': () => { haptic(); dlFile(S.me.gift.save, 'vpn-gift.jpg'); },
@@ -2805,8 +2970,8 @@ const A = {
 const afterDev = sub => { S.me.sub = sub; S.keys = {}; repaint(); };
 const keyAct = fn => el => busy(el, async () => { const id = +el.dataset.dev; await fn(el, id); if ($('#flow.open')) flowTried(); });
 Object.assign(A, {
-  buy: () => planSheet('buy'),
-  renew: () => planSheet('renew'),
+  buy: () => { S.gpMode = 'self'; planSheet('buy'); },
+  renew: () => { S.gpMode = 'self'; planSheet('renew'); },
   pick: el => { S.tariff = +el.dataset.id; haptic(); planSheet(S.planKind); },
   'plan-dev': el => { S.planDev = +el.dataset.n; S.tariff = null; haptic(); planSheet(S.planKind); },
   'plan-pay': el => S.me.guest ? (S.meSaved ? toast('Это пример — оплата из настоящего аккаунта', 'info') : appRegPay(el)) : payOpen({ tariffId: S.tariff }),
@@ -3639,7 +3804,7 @@ function appDockHtml() {
   return `<button class="pill ap-pw" data-act="vpn-toggle">${ic('power', 's')}Включить VPN</button>`;
 }
 function appHome(el, st) {
-  if (!appVpnOk() || (!isAdm() && st !== 'ok' && st !== 'fresh')) return;
+  if (!appVpnOk() || (!isAdm() && !['ok', 'fresh', 'credit', 'grace'].includes(st))) return;   // «в долг» и льгота — VPN работает
   dock(appDockHtml());
 }
 /* перерисовать только строку состояния и кнопку — без перерисовки экрана (кольцо и цифры не прыгают) */
@@ -3833,6 +3998,7 @@ async function ntRoute(q, live) {
   else if (!live) return;   // при запуске поддержку и инструкцию открывает init
   else if (open === 'support') push(pgSupport);
   else if (open === 'guide') guideOpen(q.get('slug'));
+  else if (open === 'giftpay') gpOpen(q.get('to'));
 }
 /* «Привязать Telegram»: аккаунт телефона (без Telegram) → ссылка в бота; вернулся в приложение — проверяем, привязался ли */
 const tgRow = () => APP && S.me && !S.me.guest && S.me.user.id < 0 ? `<div class="group ap-tgl">${row(['send', 'acc'], 'Привязать Telegram', '', '', 'tg-link')}</div>` : '';
@@ -3898,7 +4064,7 @@ function appHomeNew(el, top) {
   const from = monthFrom(), g = '150, 150, 160';
   el.innerHTML = top + `<div class="hero" style="--glow:${g}"><span class="halo h3"></span><span class="halo h2"></span><span class="halo h1"></span>
       <div class="ring-w">${ring(0, 30, true, g)}</div></div>
-    <div class="status"><b>Нет подписки</b><span>${from ? `от ${rub(from)} в месяц` : ''}</span></div>`;
+    <div class="status"><b>Нет подписки</b><span>${from ? `от ${rub(from)} в месяц` : ''}</span></div>${gpBlock()}`;
   animateRings(el);
   dock(`<button class="pill" data-act="buy">${ic('bolt', 's')}Подключить VPN</button><button class="ap-have" data-act="ap-key">${ic('key', 's')}У меня есть ключ</button>`);
 }
@@ -4153,6 +4319,7 @@ function pvBar() { /* полоса превью сверху: чья роль, �
     else if (open === 'support') push(pgSupport);
     else if (open === 'guide') guideOpen(RQ.get('slug'));
     else if (open === 'thread' && adm) { go('chats', true); push(pgThread(RQ.get('id'))); }
+    else if (open === 'giftpay' && !adm) gpOpen(RQ.get('to'));   // подарочный срок: «подарок готов — отправьте» / «продлить подарок»
     if (APP) ntRoute(RQ, false);   // ?open=inbox и отметка «прочитано» у уведомления, по которому открыли
     setTimeout(() => bootReport(), 1200);
     if (PAGES && API_BASE) try { localStorage.setItem('apiBase', API_BASE); } catch (e) { /* без хранилища */ }

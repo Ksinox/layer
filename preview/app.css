@@ -637,6 +637,15 @@ body.solo.has-dock #view > .screen { padding-bottom: calc(var(--safe-bottom) + 1
   background: rgb(var(--fc)); color: #fff; box-shadow: 0 6px 22px rgba(var(--fc), .45); animation: flagIn .5s var(--ease) .5s both, flagGlow 2.6s ease-in-out 1s infinite; }
 .ring-flag.warn { --fc: 255, 178, 63; color: #1d1400; }
 .ring-flag:active { transform: translateX(-50%) scale(.96); }
+/* «в долг»: маленькие часы до проверки оплаты — на кольце под «дней осталось», значок мягко дышит */
+.ring .cr { display: inline-flex; align-items: center; justify-content: center; gap: 5px; margin-top: 7px; font-size: 14px; font-weight: 650;
+  color: var(--accent); font-variant-numeric: tabular-nums; animation: gpFrom .9s var(--ease) .6s both; }
+.ring .cr svg { filter: drop-shadow(0 0 5px rgba(184, 243, 60, .55)); animation: crBreath 2.8s ease-in-out 1.5s infinite; }
+@keyframes crBreath { 50% { opacity: .55; filter: drop-shadow(0 0 1px rgba(184, 243, 60, .2)); } }
+/* APK в льготе: «Продлить» под кругом (внизу — кнопка VPN) */
+.renew-cta { display: flex; justify-content: center; margin-top: 14px; animation: cpIn .6s var(--ease) .35s both; }
+.renew-cta .pill { width: auto; padding: 0 22px; }
+@media (prefers-reduced-motion: reduce) { .ring .cr, .ring .cr svg, .renew-cta { animation: none; } }
 @keyframes flagIn { from { opacity: 0; transform: translateX(-50%) translateY(10px) scale(.9); } }
 @keyframes flagGlow { 50% { box-shadow: 0 6px 30px rgba(var(--fc), .7), 0 0 0 5px rgba(var(--fc), .14); } }
 /* простое объяснение по пунктам */
@@ -1708,3 +1717,41 @@ button.nt:active { background: var(--surface-2); }
 #outage h2 { margin: 0 0 8px; font-size: 24px; font-weight: 700; letter-spacing: -.01em; }
 .og-m { margin: 0; color: var(--dim); font-size: 15.5px; line-height: 1.4; }
 @keyframes ogBreath { 50% { transform: scale(.96); opacity: .72; } }
+/* ---------- подарочный срок: переключатель «себе / в подарок», подарки на главной, сообщение с комментарием, «от …» на круге ---------- */
+.gp-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 4px; }
+.gp-head h2 { margin: 0; min-width: 0; }
+.gp-sw { position: relative; display: flex; flex: none; padding: 3px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); }
+.gp-sw button { position: relative; z-index: 1; width: 46px; height: 36px; display: grid; place-items: center; border-radius: 999px; color: var(--faint);
+  transition: color .4s var(--ease); }
+.gp-sw button svg.i { width: 20px; height: 20px; }
+.gp-th { position: absolute; top: 3px; left: 3px; width: 46px; height: 36px; border-radius: 999px; background: var(--surface-3);
+  transition: transform .45s var(--ease), background-color .45s var(--ease), box-shadow .45s var(--ease); }
+.gp-sw.on-gift .gp-th { transform: translateX(46px); background: var(--accent); box-shadow: 0 0 18px rgba(var(--glow), .45); }
+.gp-sw:not(.on-gift) [data-m=self] { color: var(--text); }
+.gp-sw.on-gift [data-m=gift] { color: var(--accent-ink); }
+.gp-sw.on-gift [data-m=gift] svg { animation: gpPop .55s var(--ease); }
+@keyframes gpPop { 0% { transform: scale(.7) rotate(-14deg); } 60% { transform: scale(1.14) rotate(6deg); } 100% { transform: none; } }
+.gp-tl.in .tariff { animation: gpIn .5s var(--ease) both; animation-delay: calc(var(--i, 0) * 55ms + 60ms); }
+@keyframes gpIn { from { opacity: 0; transform: translateY(10px); } }
+.ring .from { margin-top: 7px; font-size: 14px; font-weight: 650; letter-spacing: -.01em; color: var(--accent); animation: gpFrom .9s var(--ease) .6s both; }
+@keyframes gpFrom { from { opacity: 0; transform: translateY(5px); } }
+.gp-list .row .av { flex: none; }
+.gp-ready .gp-ic svg { animation: gbWiggle 3.6s ease-in-out .9s infinite; transform-origin: 50% 80%; }
+.gp-go { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 34px; padding: 0 14px; border-radius: 999px; background: var(--accent);
+  color: var(--accent-ink); font-size: 14px; font-weight: 650; box-shadow: 0 0 16px rgba(var(--glow), .28); }
+.gp-rg { flex: none; }
+.gp-s .gp-msg { display: block; text-align: left; margin: 10px 0 2px; padding: 14px 16px 12px; border-radius: 20px 20px 20px 6px;
+  background: var(--surface-2); border: 1px solid var(--line); cursor: text; animation: gpIn .5s var(--ease) .1s both; }
+.gp-msg b { display: block; font-size: 16px; font-weight: 650; line-height: 1.3; }
+.gp-msg textarea { display: block; width: 100%; min-height: 22px; margin: 8px 0 0; padding: 0; border: 0; outline: 0; background: none; resize: none;
+  font-size: 16px; line-height: 1.35; color: var(--text); }
+.gp-msg textarea::placeholder { color: var(--faint); }
+.gp-url { display: block; margin-top: 10px; font-size: 13px; color: var(--accent); opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ny-host { position: absolute; left: 0; right: 0; top: 0; height: 190px; pointer-events: none; border-radius: 28px 28px 0 0; overflow: hidden; }
+.ny-host ~ .sh-head, .ny-host ~ .sh-body { z-index: 1; }
+.gpa-dates { display: flex; gap: 12px; }
+.gpa-dates > span { flex: 1; min-width: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .gp-th, .gp-sw button { transition: none; }
+  .gp-sw.on-gift [data-m=gift] svg, .gp-tl.in .tariff, .ring .from, .gp-ready .gp-ic svg, .gp-s .gp-msg { animation: none; }
+}
