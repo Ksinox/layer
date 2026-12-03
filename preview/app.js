@@ -898,7 +898,8 @@ function extrasBlock(st) {
       <span class="tx"><b class="wrap">Раздельное туннелирование</b>${sOk && split.ver ? `<small>версия ${split.ver}</small>` : ''}</span>${sOk ? `<span class="val ok-v">${ic('check', 's')}</span>` : iss ? `<span class="val warn-v">${ic('alert', 's')}</span>` : ''}<span class="chev">${ic('chev', 's')}</span></button>` : '';
   // продлить заранее можно всегда, но кнопкой внизу это становится, только когда срок подходит к концу
   const early = live && !sub.own && !sub.unlim && sub.days_left > 7 && !S.me.pending;
-  return `${splitRow ? `<div class="cap">Настройка</div><div class="group">${splitRow}</div>` : ''}
+  const stRow = typeof sitesRow === 'function' ? sitesRow(st) : '';   // «Сайты мимо VPN» (sites.js): свой список по аккаунту
+  return `${splitRow || stRow ? `<div class="cap">Настройка</div><div class="group">${splitRow}${stRow}</div>` : ''}
     ${giftBlock(st)}
     ${sub.own ? '' : `<div class="cap">Подписка</div><div class="group">
       ${early ? row('layers', 'Продлить заранее', '', '', 'renew') : ''}
