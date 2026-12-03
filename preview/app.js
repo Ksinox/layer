@@ -3315,7 +3315,7 @@ document.addEventListener('touchend', e => {
    улетает на своё место: в шапку главного экрана или на стартовый экран APK (introFinale).
    Сцена — функция от времени на transform/opacity (без WebGL: работает везде и держит 60 к/с); REDUCED — статичный кадр группы.
    Значки — Simple Icons (CC0), пути вшиты; у кого значка там нет (Ozon, Wildberries, Яндекс) — плитка в цвет бренда с названием.
-   Последняя группа — российские приложения «не выключая VPN» — только там, где это правда: в APK (SPLIT_IN). */
+   Последняя группа — российские приложения «не выключая VPN» — только там, где это правда: в APK и LayerTeam.exe (SPLIT_IN). */
 const INTRO_KEY = 'intro1';
 const IW = { w: null, host: null };   // 3D-сцена значков: интро и фон стартового экрана (iconWorld)
 const IN = { i: -1, raf: 0, last: 0, paused: false, st: 0, slides: [], w: null };
@@ -3349,7 +3349,7 @@ const BR = {   // d — путь значка в поле 24×24 (Simple Icons, 
   wildberries: { gr: ['#5a1e9c', '#a429c8', '#ed3cca'], bg: 'linear-gradient(135deg, #ed3cca, #a429c8 55%, #5a1e9c)', fg: '#fff', hit: '#cb11ab', tx: 'WB' },
   yandex: { bg: '#fc3f1d', fg: '#fff', hit: '#fc3f1d', tx: 'Я', cls: 'big' },
   bank: { bg: '#17171c', fg: '#b8f33c', hit: '#b8f33c', ic: 'wallet' } };
-const SPLIT_IN = APP && !WIN;   // только APK: российские приложения идут мимо VPN сами. Вернуть для WIN, когда LayerTeam.exe начнёт применять общий список (этап 2 Windows-клиента)
+const SPLIT_IN = APP;   // APK и LayerTeam.exe: российские приложения и сайты идут мимо VPN сами (общий список; Windows — с этапа 2, проверено 2026-12-04)
 function introSlides() {   // группа = тезис: *слово* — лаймом и вместе с последним ударом, | — новая строка
   const s = [
     { dur: 3.2, cap: 'Instagram и YouTube | *влёт*', ids: ['instagram', 'youtube', 'tiktok', 'facebook', 'x'] },

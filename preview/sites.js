@@ -209,7 +209,8 @@ img.cn-av { object-fit: cover; background: none; }
     const names = Object.keys(apps).sort((a, b) => apps[b].filter(isBad).length - apps[a].filter(isBad).length || apps[b].length - apps[a].length || a.localeCompare(b));
     const rank = { refused: 0, wait: 1, ok: 2 };
     const stTxt = c => c.state === 'refused' ? 'не пускает' : c.state === 'wait' ? 'не отвечает' : c.route === 'direct' ? 'мимо VPN' : '';
-    const rowC = (c, i) => `<button class="row cn-row st-in" style="animation-delay:${Math.min(i, 10) * 20}ms" data-act="cn-one" data-k="${esc(c.k)}">
+    const first = !el.dataset.cn;   // плавное появление — только при открытии экрана, обновления раз в 2 с без мигания
+    const rowC = (c, i) => `<button class="row cn-row${first ? ' st-in' : ''}" style="${first ? `animation-delay:${Math.min(i, 10) * 20}ms` : ''}" data-act="cn-one" data-k="${esc(c.k)}">
       <span class="cn-dot ${cnState(c)}"></span><span class="tx"><b>${esc(c.host || c.ip)}</b><small>${esc([stTxt(c), c.host ? c.ip : ''].filter(Boolean).join(' · '))}</small></span>
       ${c.n > 1 ? `<span class="val num">×${c.n}</span>` : ''}</button>`;
     const av = n => { const c = apps[n][0]; return c.pkg ? `<img class="cn-av" src="/__appicon/${encodeURIComponent(c.pkg)}" alt="">` : `<span class="cn-av">${esc((n[0] || '?').toUpperCase())}</span>`; };
@@ -223,8 +224,8 @@ img.cn-av { object-fit: cover; background: none; }
         <div class="group">${rows.map(c => rowC(c, k++)).join('')}</div>`;
     }).join('') : `<div class="cn-empty">${ic(SITES.filter === 'bad' ? 'check' : 'bolt')}</div>`;
     const sc = el.closest('.screen'); const y = sc ? sc.scrollTop : 0;
-    el.innerHTML = `<h1 class="large">Соединения</h1><div class="st-chips">${cnFilters().map(([f, t]) => `<button class="${SITES.filter === f ? 'on' : ''}" data-act="cn-f" data-f="${f}">${t}<span class="n">${all.filter(cnPass(f)).length}</span></button>`).join('')}</div>${body}`;
-    if (sc) sc.scrollTop = y;
+    const html = `<h1 class="large">Соединения</h1><div class="st-chips">${cnFilters().map(([f, t]) => `<button class="${SITES.filter === f ? 'on' : ''}" data-act="cn-f" data-f="${f}">${t}<span class="n">${all.filter(cnPass(f)).length}</span></button>`).join('')}</div>${body}`;
+    if (el._cnHtml !== html) { el.innerHTML = html; el._cnHtml = html; el.dataset.cn = '1'; if (sc) sc.scrollTop = y; }
     clearTimeout(SITES.timer);
     const again = () => { if (!el.isConnected) return; if (SH.open) { SITES.timer = setTimeout(again, 2000); return; } pgConns(el); };
     SITES.timer = setTimeout(again, 2000);
