@@ -16,6 +16,20 @@
 .st-add .round { flex: none; width: 48px; height: 48px; }
 .st-add .round.busy svg { animation: st-spin 1s linear infinite; }
 @keyframes st-spin { to { transform: rotate(360deg); } }
+.st-pg .group { margin-bottom: 8px; }
+.st-pg .cap { margin-top: 18px; }
+.st-conn { margin: 2px 0 6px; }
+.st-card { width: 100%; display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: var(--r-card); border: 1px solid var(--line);
+  background: radial-gradient(120% 140% at 0% 0%, rgba(184,243,60,.10), transparent 60%), var(--surface); color: inherit; font: inherit; text-align: left; transition: transform .15s; }
+.st-card:active { transform: scale(.98); }
+.st-card-ic { width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; background: rgba(184,243,60,.14); color: var(--accent); flex: none;
+  animation: st-glow 3s ease-in-out infinite; }
+@keyframes st-glow { 50% { box-shadow: 0 0 22px rgba(184,243,60,.28); } }
+.st-card-tx { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.st-card-tx b { font-size: 16px; }
+.st-card-tx small { display: flex; align-items: center; gap: 6px; color: var(--dim); font-size: 13px; }
+.st-card-tx small .cn-dot { width: 7px; height: 7px; }
+.st-card-tx small .cn-dot.refused { margin-left: 8px; }
 .st-row .tx small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .st-ic-sub { opacity: .55; }
 .st-in { animation: st-up .38s cubic-bezier(.2,.8,.2,1) both; }
@@ -26,16 +40,23 @@
 .st-chips button { flex: none; padding: 7px 14px; border-radius: 999px; background: var(--surface-2); color: var(--text-2, #aaa); font: inherit; font-size: 14px; border: 0; transition: background .2s, color .2s; }
 .st-chips button.on { background: var(--accent); color: #111; }
 .st-chips button .n { opacity: .7; margin-left: 6px; font-variant-numeric: tabular-nums; }
-.cn-app { display: flex; align-items: center; gap: 12px; padding: 14px 4px 6px; }
+.cn-app { display: flex; align-items: center; gap: 12px; padding: 18px 4px 8px; }
 .cn-av { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--surface-3); font-weight: 700; font-size: 15px; flex: none; }
 .cn-app b { flex: 1; font-size: 15px; }
-.cn-app .round { width: 36px; height: 36px; }
+.cn-split { display: flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; border: 0; background: rgba(184,243,60,.14); color: var(--accent); font: inherit; font-size: 13.5px; font-weight: 600; transition: transform .15s; }
+.cn-split:active { transform: scale(.95); }
+img.cn-av { object-fit: cover; background: none; }
 .cn-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; margin-right: 2px; background: var(--accent); box-shadow: 0 0 10px var(--accent); transition: background .3s, box-shadow .3s; }
 .cn-dot.direct { background: #6aa8ff; box-shadow: 0 0 10px #6aa8ff; }
 .cn-dot.wait { background: #ffb23f; box-shadow: 0 0 10px #ffb23f; animation: cn-pulse 1.4s ease-in-out infinite; }
 .cn-dot.refused { background: #ff4d5e; box-shadow: 0 0 10px #ff4d5e; }
 @keyframes cn-pulse { 50% { opacity: .35; } }
 .cn-row .tx small { font-variant-numeric: tabular-nums; }
+.cn-off { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 48px 0 20px; }
+.cn-off b { font-size: 17px; }
+.cn-off-ic { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); color: var(--dim); }
+.cn-off-ic svg { width: 28px; height: 28px; }
+.cn-off .pill { min-width: 180px; }
 .cn-empty { text-align: center; opacity: .55; padding: 40px 0; }
 .cn-empty svg { width: 34px; height: 34px; margin-bottom: 10px; }`;
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
@@ -56,34 +77,55 @@
       load().then(d => { if (d.mine.length && !S.stack.length && S.tab === 'home') go('home', true); }).catch(() => {});
     }
     const n = SITES.d ? SITES.d.mine.length : 0;
-    return row(['split', n ? 'acc glow-ic' : ''], 'Сайты мимо VPN', '', n ? `<span class="num">${n}</span>` : '', 'st-open');
+    return row(['globe', n ? 'acc glow-ic' : ''], 'Сайты без VPN', '', n ? `<span class="num">${n}</span>` : '', 'st-open');
   };
 
   async function load() { SITES.d = await api('/api/sites'); return SITES.d; }
 
+  /* живые числа на карточке «Соединения»: сколько идёт и сколько не открывается */
+  function cnCounts() {
+    const l = connsRead();
+    return { all: l.length, bad: l.filter(c => c.state === 'wait' || c.state === 'refused').length };
+  }
+  function cnCard() {
+    const n = cnCounts();
+    return `<button class="st-card" data-act="cn-open"><span class="st-card-ic">${ic('bolt')}</span>
+      <span class="st-card-tx"><b>Соединения</b><small><i class="cn-dot"></i><span class="num">${n.all}</span>${n.bad ? `<i class="cn-dot refused"></i><span class="num">${n.bad}</span>` : ''}</small></span>
+      <span class="chev">${ic('chev', 's')}</span></button>`;
+  }
+
   function pgSites(el) {
     const d = SITES.d;
     const mine = d ? d.mine : null;
+    const sub = e => e.kind === 'subnet' ? 'подсеть' : e.ips && e.ips.length ? e.ips.slice(0, 2).join(', ') + (e.ips.length > 2 ? ` +${e.ips.length - 2}` : '') : '';
     const r = (e, i) => `<button class="row st-row st-in" style="animation-delay:${Math.min(i, 12) * 28}ms" data-act="st-item" data-h="${esc(e.host)}">
-      <span class="ic ${e.in_ours ? '' : 'acc'}">${ic(kindIc(e))}</span><span class="tx"><b>${esc(e.host)}</b>${e.ips && e.ips.length ? `<small>${esc(e.ips.slice(0, 3).join(', '))}${e.ips.length > 3 ? ' …' : ''}</small>` : ''}</span>
+      <span class="ic acc">${ic(kindIc(e))}</span><span class="tx"><b>${esc(e.host)}</b>${sub(e) ? `<small>${esc(sub(e))}</small>` : ''}</span>
       ${e.src === 'file' ? `<span class="val st-ic-sub">${ic('file', 's')}</span>` : e.src === 'conn' ? `<span class="val st-ic-sub">${ic('bolt', 's')}</span>` : ''}</button>`;
-    el.innerHTML = `<h1 class="large">Сайты мимо VPN</h1>
+    const nOurs = d ? d.ours.count - d.off.length : 0;
+    el.classList.add('st-pg');
+    el.innerHTML = `<h1 class="large">Сайты без VPN</h1>
       <div class="st-add"><input class="field" id="st-q" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Сайт или адрес">
-        <button class="round" data-act="st-find" aria-label="Найти адреса">${ic('plus')}</button></div>
-      ${mine === null ? '<div class="skel"></div><div class="skel"></div>' : mine.length ? `<div class="cap">Свои · ${mine.length}</div><div class="group">${mine.map(r).join('')}</div>` : ''}
-      <div class="group">
-        ${hasConns() ? row(['bolt', 'acc'], 'Соединения', '', '', 'cn-open') : ''}
-        ${row('layers', 'Общий список LAYER TEAM', '', d ? `<span class="num">${d.ours.count - d.off.length}</span>` : '', 'st-ours')}
-      </div>
-      <div class="group">
-        ${row('upload', 'Загрузить свой файл', '', '', 'st-import')}
-        ${row('download', 'Файл для AmneziaVPN', '', '', 'st-dl')}
-      </div>
+        <button class="round add" data-act="st-find" aria-label="Найти адреса">${ic('plus')}</button></div>
+      ${hasConns() ? `<div class="st-conn">${cnCard()}</div>` : ''}
+      ${mine === null ? '<div class="skel"></div><div class="skel"></div>' : mine.length ? `<div class="cap">Мои сайты · ${mine.length}</div><div class="group">${mine.map(r).join('')}</div>` : ''}
+      <div class="cap">Общий список</div><div class="group">
+        <button class="row" data-act="st-ours"><span class="ic">${ic('layers')}</span><span class="tx"><b>LAYER TEAM</b>${d && d.off.length ? `<small>${plural(d.off.length, 'сайт', 'сайта', 'сайтов')} вы вернули в VPN</small>` : ''}</span>
+        ${d ? `<span class="val num">${nOurs}</span>` : ''}<span class="chev">${ic('chev', 's')}</span></button></div>
       <input type="file" id="st-file" accept=".json,.txt,application/json,text/plain" hidden>`;
+    // файлы — значками в шапке (загрузить свой / скачать для AmneziaVPN), без длинных строк
+    const nav = el.closest('.screen') && el.closest('.screen').querySelector('.nav > span');
+    if (nav) nav.outerHTML = `<div class="nav-r"><button class="round" data-act="st-import" aria-label="Загрузить свой файл">${ic('upload', 's')}</button>
+      <button class="round" data-act="st-dl" aria-label="Скачать файл для AmneziaVPN">${ic('download', 's')}</button></div>`;
     const q = $('#st-q', el);
     q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); A['st-find']($('[data-act="st-find"]', el)); } });
     $('#st-file', el).addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) importFile(f); });
     if (!d) load().then(() => { if (el.isConnected) pgSites(el); }).catch(fail);
+    // карточка «Соединения» живая, пока экран открыт
+    clearTimeout(SITES.cardT);
+    if (hasConns()) {
+      const tick = () => { const c = $('.st-conn', el); if (!c || !el.isConnected) return; if (!SH.open) c.innerHTML = cnCard(); SITES.cardT = setTimeout(tick, 2000); };
+      SITES.cardT = setTimeout(tick, 1200);
+    }
   }
 
   /* предложение адресов: человек отмечает, что добавить */
@@ -140,29 +182,52 @@
   }
 
   /* ---------------- Соединения ---------------- */
-  function connsRead() { try { return JSON.parse(nat('conns') || '[]'); } catch (e) { return []; } }
+  /* соединения одного сайта сводим в строку: худшее состояние сверху (не пускает > не отвечает > идёт), ×N */
+  function connsRead() {
+    let raw; try { raw = JSON.parse(nat('conns') || '[]'); } catch (e) { raw = []; }
+    const rank = { refused: 0, wait: 1, ok: 2 }, by = {};
+    raw.forEach(c => {
+      if (/^LAYER TEAM/.test(c.app || '')) return;   // служебное: само приложение и его сервер
+      const k = (c.app || '?') + '|' + (c.host || c.ip);
+      const x = by[k];
+      if (!x) by[k] = Object.assign({}, c, { k, n: 1 });
+      else { x.n++; if ((rank[c.state] ?? 2) < (rank[x.state] ?? 2)) x.state = c.state; if (c.route !== 'direct') x.route = c.route; }
+    });
+    return Object.values(by);
+  }
   const cnState = c => c.state === 'refused' ? 'refused' : c.state === 'wait' ? 'wait' : c.route === 'direct' ? 'direct' : '';
-  const CN_F = [['all', 'Все'], ['bad', 'Не открываются'], ['vpn', 'Через VPN'], ['direct', 'Мимо VPN']];
+  const isBad = c => c.state === 'wait' || c.state === 'refused';
+  // «Мимо VPN» показываем там, где устройство видит такие соединения (Windows); Android видит только туннель
+  const cnFilters = () => [['all', 'Все'], ['bad', 'Не открываются']].concat(WIN ? [['vpn', 'VPN'], ['direct', 'Мимо']] : []);
+  const cnPass = f => c => f === 'all' || (f === 'bad' ? isBad(c) : f === 'direct' ? c.route === 'direct' : c.route !== 'direct');
   function pgConns(el) {
     const all = connsRead();
     SITES.conns = all;
-    const pass = c => SITES.filter === 'all' || (SITES.filter === 'bad' ? c.state === 'wait' || c.state === 'refused' : SITES.filter === 'direct' ? c.route === 'direct' : c.route !== 'direct');
-    const cnt = f => all.filter(c => f === 'all' || (f === 'bad' ? c.state === 'wait' || c.state === 'refused' : f === 'direct' ? c.route === 'direct' : c.route !== 'direct')).length;
-    const list = all.filter(pass);
+    const list = all.filter(cnPass(SITES.filter));
     const apps = {};
     list.forEach(c => { (apps[c.app || '?'] = apps[c.app || '?'] || []).push(c); });
-    const names = Object.keys(apps).sort((a, b) => apps[b].filter(c => c.state !== 'ok').length - apps[a].filter(c => c.state !== 'ok').length || a.localeCompare(b));
+    const names = Object.keys(apps).sort((a, b) => apps[b].filter(isBad).length - apps[a].filter(isBad).length || apps[b].length - apps[a].length || a.localeCompare(b));
+    const rank = { refused: 0, wait: 1, ok: 2 };
+    const stTxt = c => c.state === 'refused' ? 'не пускает' : c.state === 'wait' ? 'не отвечает' : c.route === 'direct' ? 'мимо VPN' : '';
     const rowC = (c, i) => `<button class="row cn-row st-in" style="animation-delay:${Math.min(i, 10) * 20}ms" data-act="cn-one" data-k="${esc(c.k)}">
-      <span class="cn-dot ${cnState(c)}"></span><span class="tx"><b>${esc(c.host || c.ip)}</b><small>${esc(c.host ? c.ip : '')}${c.port ? ':' + c.port : ''}</small></span></button>`;
+      <span class="cn-dot ${cnState(c)}"></span><span class="tx"><b>${esc(c.host || c.ip)}</b><small>${esc([stTxt(c), c.host ? c.ip : ''].filter(Boolean).join(' · '))}</small></span>
+      ${c.n > 1 ? `<span class="val num">×${c.n}</span>` : ''}</button>`;
+    const av = n => { const c = apps[n][0]; return c.pkg ? `<img class="cn-av" src="/__appicon/${encodeURIComponent(c.pkg)}" alt="">` : `<span class="cn-av">${esc((n[0] || '?').toUpperCase())}</span>`; };
     let k = 0;
-    const body = names.length ? names.map(n => `<div class="cn-app"><span class="cn-av">${esc((n[0] || '?').toUpperCase())}</span><b>${esc(n)}</b>
-        <button class="round" data-act="cn-app" data-app="${esc(n)}" aria-label="Мимо VPN">${ic('split', 's')}</button></div>
-        <div class="group">${apps[n].map(c => rowC(c, k++)).join('')}</div>`).join('') : `<div class="cn-empty">${ic('bolt')}</div>`;
+    const vpnOff = !WIN && (() => { try { return JSON.parse(nat('vpnState') || '{}').state !== 'on'; } catch (e) { return true; } })();
+    const body = vpnOff ? `<div class="cn-off st-in"><span class="cn-off-ic">${ic('power')}</span><b>VPN выключен</b>
+        <button class="pill" data-act="cn-on">${ic('power', 's')}<span>Включить</span></button></div>` : names.length ? names.map(n => {
+      const rows = apps[n].sort((a, b) => (rank[a.state] ?? 2) - (rank[b.state] ?? 2) || (a.host || a.ip).localeCompare(b.host || b.ip));
+      const canSplit = rows.some(c => c.route !== 'direct');
+      return `<div class="cn-app">${av(n)}<b>${esc(n)}</b>${canSplit ? `<button class="cn-split" data-act="cn-app" data-app="${esc(n)}">${ic('split', 's')}<span>Мимо VPN</span></button>` : ''}</div>
+        <div class="group">${rows.map(c => rowC(c, k++)).join('')}</div>`;
+    }).join('') : `<div class="cn-empty">${ic(SITES.filter === 'bad' ? 'check' : 'bolt')}</div>`;
     const sc = el.closest('.screen'); const y = sc ? sc.scrollTop : 0;
-    el.innerHTML = `<h1 class="large">Соединения</h1><div class="st-chips">${CN_F.map(([f, t]) => `<button class="${SITES.filter === f ? 'on' : ''}" data-act="cn-f" data-f="${f}">${t}<span class="n">${cnt(f)}</span></button>`).join('')}</div>${body}`;
+    el.innerHTML = `<h1 class="large">Соединения</h1><div class="st-chips">${cnFilters().map(([f, t]) => `<button class="${SITES.filter === f ? 'on' : ''}" data-act="cn-f" data-f="${f}">${t}<span class="n">${all.filter(cnPass(f)).length}</span></button>`).join('')}</div>${body}`;
     if (sc) sc.scrollTop = y;
     clearTimeout(SITES.timer);
-    SITES.timer = setTimeout(() => { if (el.isConnected && !SH.open) pgConns(el); else if (el.isConnected) SITES.timer = setTimeout(() => el.isConnected && pgConns(el), 2000); }, 2000);
+    const again = () => { if (!el.isConnected) return; if (SH.open) { SITES.timer = setTimeout(again, 2000); return; } pgConns(el); };
+    SITES.timer = setTimeout(again, 2000);
   }
   // базовый домен: «мимо VPN» для сайта целиком (поддомены найдёт сервер)
   const baseOf = h => { const p = h.split('.'); return p.length > 2 && ['co', 'com', 'net', 'org', 'msk', 'spb'].includes(p[p.length - 2]) ? p.slice(-3).join('.') : p.slice(-2).join('.'); };
@@ -206,12 +271,13 @@
       try { const r = await api('/api/sites/link', { body: {} }); PF.download(r.url, r.name); haptic('ok'); } catch (e) { fail(e); }
     },
     'cn-open': () => { SITES.filter = 'all'; push(pgConns); },
+    'cn-on': () => { haptic('medium'); nat('connect'); },
     'cn-f': b => { SITES.filter = b.dataset.f; hapticSel(); const pg = b.closest('.pg'); if (pg) pgConns(pg); },
     'cn-one': b => {
       const c = (SITES.conns || []).find(x => x.k === b.dataset.k); if (!c) return;
       const t = c.host ? baseOf(c.host) : c.ip;
       const stTxt = { refused: 'Не пускает', wait: 'Не отвечает', ok: c.route === 'direct' ? 'Мимо VPN' : 'Через VPN' }[c.state] || '';
-      sheet(`<h2>${esc(c.host || c.ip)}</h2><div class="group">${row(['bolt', c.state === 'ok' ? 'acc' : 'warn'], esc(stTxt), esc(c.app || ''), '')}${row('server', esc(c.ip + (c.port ? ':' + c.port : '')), '', '')}</div>
+      sheet(`<h2>${esc(c.host || c.ip)}</h2><div class="group">${row(['bolt', c.state === 'ok' ? 'acc' : 'warn'], esc(stTxt), esc(c.app || ''), '')}${row('server', esc(c.ip + (c.port ? ':' + c.port : '')), c.n > 1 ? esc('соединений: ' + c.n) : '', '')}</div>
         ${c.route === 'direct' ? '' : `<div class="cta-wrap"><button class="pill" data-act="cn-go" data-t="${esc(t)}" data-h="${esc(c.host || '')}">${ic('split', 's')}<span>Мимо VPN</span></button></div>`}`);
     },
     'cn-go': b => { sheetClose(); setTimeout(() => analyze([b.dataset.t], b.dataset.h ? [b.dataset.h] : [], 'conn', b.dataset.t), 280); },
