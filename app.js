@@ -19,6 +19,7 @@ const NATIVE = window.LayerApp || (/\/preview(\/|$)/.test(location.pathname) && 
   info: () => '{"name":"LAYER TEAM","model":"Браузер"}', vpnState: () => '{"state":"off"}', apps: () => '[]', getExcluded: () => '[]',
   notifState: () => 'on', notifAsk() {}, inboxSeen() {}, takeOpen: () => '' } : null);
 const APP = !!NATIVE;
+const WIN = APP && NATIVE.platform === 'windows';   // LayerTeam.exe (WebView2): тот же мост, что в APK, плюс platform = 'windows'
 const tg = !APP && window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData !== undefined ? window.Telegram.WebApp : null;
 const PF = {
   /* заголовки входа: Telegram — подписанный initData, APK — токен телефона (выдаётся по коду из бота) */
@@ -52,7 +53,7 @@ const VIEW_AS = PREVIEW && (() => { try { return localStorage.getItem('pvAs') ==
 /* На чём открыто приложение: от этого зависит самый короткий способ добавить ключ */
 const PLATFORM = (() => {
   const q = new URLSearchParams(location.search).get('plat'); if (q === 'ios' || q === 'android') return q;   // запись видео под нужный телефон
-  const p = APP ? 'android' : (tg && tg.platform) || '', ua = navigator.userAgent || '';
+  const p = APP ? (WIN ? 'desktop' : 'android') : (tg && tg.platform) || '', ua = navigator.userAgent || '';
   if (p === 'android' || p === 'ios') return p;
   if (/Android/i.test(ua)) return 'android';
   if (/iPhone|iPad|iPod/i.test(ua)) return 'ios';
@@ -399,7 +400,7 @@ const repaint = () => { const t = S.stack[S.stack.length - 1]; if (t) t.render(t
 const PTR = { on: false, busy: false, lock: '', armed: false, x0: 0, y0: 0, d: 0, sc: null, pg: null, ind: null };
 const PTR_AT = 64, PTR_HOLD = 56;
 function ptrBlocked() {
-  return PTR.busy || SH.open || $('#guide').classList.contains('open') || !!$('#flow.open') || !!$('#intro.open') || $('#zoom').classList.contains('open');
+  return PTR.busy || SH.open || $('#guide').classList.contains('open') || !!$('#flow.open') || !!$('#intro.open') || !!$('#gsend.open') || $('#zoom').classList.contains('open');
 }
 function ptrInit() {
   const ind = document.createElement('div'); ind.id = 'ptr';
@@ -504,16 +505,18 @@ function ptrBack() {
   ind.style.opacity = 0; ind.style.transform = 'translateY(-18px) scale(.6)';
   ind.classList.remove('ready'); setTimeout(() => ind.classList.remove('run'), 260);
 }
-function syncBack() { PF.back(!!(S.stack.length || $('#guide').classList.contains('open') || $('#flow.open'))); }
+function syncBack() { PF.back(!!(S.stack.length || $('#guide').classList.contains('open') || $('#flow.open') || $('#gsend.open'))); }
 /* «Назад» (кнопка Telegram и системная в APK): закрыть верхнее. false — закрывать нечего (APK тогда сворачивается) */
 function backAct() {
   if ($('#scan.open')) { scanClose(); return true; }
   if ($('#intro.open')) { introClose(); return true; }
+  if ($('#gsend.open')) { gsClose(); return true; }
   if ($('#zoom').classList.contains('open')) { A['zoom-close'](); return true; }
   if ($('#sheet').classList.contains('open')) { sheetClose(); return true; }
   if ($('#guide').classList.contains('open')) { G.full ? amFull(false) : A['g-prev'](); return true; }
   if ($('#flow.open')) { flowBack(); return true; }
   if (S.stack.length) { pop(); return true; }
+  if (APP && S.me && S.me.guest && S.noCode) { S.noCode = false; go('home', true); return true; }   // с главного экрана гостя — назад к коду
   if (S.loginSim) { appHomeBack(); return true; }   // превью APK: показанный для примера экран входа
   return false;
 }
@@ -590,7 +593,7 @@ function sheetClose(v) {
   const a = document.activeElement; if (a && shP().contains(a)) a.blur();
   shTo(-24, typeof v === 'number' ? v : 0, () => {
     if (SH.open) return;
-    $('#sheet').classList.remove('open', 'dragging');
+    $('#sheet').classList.remove('open', 'dragging'); gstStop();   // сцена подарка в шапке окна: рамка прячется и замирает (если её не забрала сцена отправки)
     const app = $('#app'); app.style.transform = app.style.borderRadius = app.style.overflow = '';
   }, true);
 }
@@ -767,6 +770,8 @@ const monthFrom = () => { const l = tierList(tiersAll()[0]); return l.length ? M
 
 function scrHome(el) {
   const { server, pending } = S.me, st = cState(), sub = S.me.sub;
+  document.body.classList.toggle('ap-start', st === 'new' && appStartOn());
+  if (st === 'ok' && !REDUCED) setTimeout(gxWarm, 700);
   const top = `<div class="nav"><div class="brand">${srvIc(clientGlow())}${brandWm(server.name)}</div><span class="nav-r"><span class="chip">${flag(server.country)}${esc(countryName(server))}</span>${ntOn() ? bellHtml() : ''}</span></div>`;
   if (st === 'new') return APP ? appHomeNew(el, top) : homeNew(el, top);
   if (st === 'pending') return homePending(el, top);
@@ -815,7 +820,8 @@ function crTick(st) {
   clearInterval(S.crT); if (st !== 'credit') return;
   S.crT = setInterval(() => { const t = $('.cr-t'); if (!t) return clearInterval(S.crT); t.textContent = crLeft(); }, 20000);
 }
-const renewBtn = (cls = '') => { const t = tierList(S.me.sub.max_devices)[0]; return `<button class="pill ${cls}" data-act="renew">${S.me.user.gift_from ? 'Оформить подписку' : 'Продлить'}${t ? ' от ' + rub(t.price) : ''}</button>`; };
+const renewBtn = (cls = '') => { const l = tierList(S.me.sub.max_devices), m = l.length ? Math.min(...l.map(t => Math.round(t.price / t.days * 30))) : 0;   // «от» — самая выгодная цена месяца (обычно у самого длинного срока), правило владельца
+  return `<button class="pill ${cls}" data-act="renew">${S.me.user.gift_from ? 'Оформить подписку' : 'Продлить'}${m ? ' от ' + rub(m) + '/мес' : ''}</button>`; };
 // APK в льготе: внизу — кнопка VPN (он ещё работает), «Продлить» — под кругом
 const renewCta = st => APP && st === 'grace' && appVpnOk() ? `<div class="renew-cta">${renewBtn()}</div>` : '';
 /* Понятные названия вместо адресов: online.sberbank.ru → Сбербанк */
@@ -890,11 +896,12 @@ function extrasBlock(st) {
   const { split, sub } = S.me, live = st === 'ok' || st === 'fresh';
   const guides = S.me.guides.filter(x => x.steps && x.public);
   const iss = st === 'ok' ? splitIssue() : '', sOk = !iss && (sub.split_done || +LS.get('splitAt') > 0);
-  const splitRow = APP ? (live ? appSplitRow() : '') : live && split.has_file && st === 'ok' ? `<button class="row" data-act="split-open"><span class="ic ${sOk ? 'acc glow-ic' : iss ? 'warn' : ''}">${ic('split')}</span>
+  const splitRow = APP ? (live && !WIN ? appSplitRow() : '') : live && split.has_file && st === 'ok' ? `<button class="row" data-act="split-open"><span class="ic ${sOk ? 'acc glow-ic' : iss ? 'warn' : ''}">${ic('split')}</span>
       <span class="tx"><b class="wrap">Раздельное туннелирование</b>${sOk && split.ver ? `<small>версия ${split.ver}</small>` : ''}</span>${sOk ? `<span class="val ok-v">${ic('check', 's')}</span>` : iss ? `<span class="val warn-v">${ic('alert', 's')}</span>` : ''}<span class="chev">${ic('chev', 's')}</span></button>` : '';
   // продлить заранее можно всегда, но кнопкой внизу это становится, только когда срок подходит к концу
   const early = live && !sub.own && !sub.unlim && sub.days_left > 7 && !S.me.pending;
-  return `${splitRow ? `<div class="cap">Настройка</div><div class="group">${splitRow}</div>` : ''}
+  const stRow = typeof sitesRow === 'function' ? sitesRow(st) : '';   // «Сайты мимо VPN» (sites.js): свой список по аккаунту
+  return `${splitRow || stRow ? `<div class="cap">Настройка</div><div class="group">${splitRow}${stRow}</div>` : ''}
     ${giftBlock(st)}
     ${sub.own ? '' : `<div class="cap">Подписка</div><div class="group">
       ${early ? row('layers', 'Продлить заранее', '', '', 'renew') : ''}
@@ -930,6 +937,7 @@ function giftSheet() {
   const g = S.me.gift;
   const st = f => !f.active ? (f.paid ? 'подписка закончилась' : 'подарочная неделя закончилась') : f.paid ? 'с подпиской · считается' : 'на подарочной неделе · до ' + dLong(f.exp);
   sheet(`<h2>${g.free ? 'VPN для вас бесплатный' : 'Подарите неделю VPN'}</h2>
+    ${gstHtml('box')}
     <div class="group">
       ${row(['gift', 'acc'], `+${g.first} ${daysW(g.first)} вам`, 'когда друг впервые оформит подписку')}
       ${row(['plus', 'acc'], `+${g.month} ${daysW(g.month)} за каждый месяц`, 'который друг оплатит дальше')}
@@ -937,24 +945,55 @@ function giftSheet() {
     <div class="gift gf-in">${giftTrack(g)}</div>
     ${g.friends.length ? `<div class="cap">Ваши друзья</div><div class="group">${g.friends.map(f => `<div class="row">${avatar(f.name, f.since, f.active ? '' : 'off')}<span class="tx"><b>${esc(f.name)}</b><small>${st(f)}</small></span>${f.paid && f.active ? `<span class="badge">${ic('check', 'xs')}</span>` : ''}</div>`).join('')}</div>` : ''}
     ${g.bonus ? `<p class="gf-cap">Уже получено за друзей: ${g.bonus} ${daysW(g.bonus)}</p>` : ''}
-    <div class="cta-wrap">${g.can ? `<div class="cta-ic"><button class="pill" data-act="gift-share">${ic('gift', 's')}Подарить неделю</button>
+    <div class="cta-wrap">${g.can ? `<div class="cta-ic"><button class="pill" data-act="gift-give">${ic('gift', 's')}Подарить неделю</button>
       <button class="cpb icb" data-act="gift-copy" aria-label="Скопировать ссылку" title="Скопировать ссылку">${ic('copy')}${ic('check')}</button>${g.save && canDl() ? `<button class="icb" data-act="gift-save" aria-label="Сохранить открытку" title="Сохранить открытку">${ic('download')}</button>` : ''}</div>` : `<div class="note">${esc(g.why)}</div>`}</div>`);
+  gstMount();
 }
 /* «Подарить близкому»: человек сам видит, что может подарить неделю своим (кнопка у круга дней и один раз — после первого
    включения VPN, когда всё заработало). Окно: одна строка и «Отправить» — меню телефона (Max, WhatsApp, SMS…). */
 const giftCta = st => st === 'ok' && giftCan() ? `<div class="gift-cta"><button class="pill dark gift-btn" data-act="gift-quick"><i class="gb-ic">${ic('gift', 's')}</i>Подарить близкому</button></div>` : '';   // под кругом и строкой VPN
 const giftCan = () => { const g = S.me && S.me.gift; return !!(g && g.on && g.can && !S.me.sub.own && !S.me.sub.unlim && !S.me.user.gift_from); };
+/* Окно «Подарить близкому» — одна карта-подарок в двух исполнениях (gift.html?card=1 в рамке, та же карта, что получит друг):
+   «Неделя» — стальная, бесплатная → «Отправить»; «VIP» — чёрный металл с лаймовой гравировкой, номинал 1/3/6/12 месяцев
+   (S.me.giftpay.tariffs) листается свайпом или колесом по карте и стрелками, под картой — цена → «Оплатить» (обычный путь подарочного срока).
+   Исполнение переключают два значка (подарок / корона). Окно не перерисовывается: меняются карта и подписи. */
+const GQ = { vip: false, i: 0 };
+const gqList = () => gpCan() ? [...gpTariffs()].sort((a, b) => a.days - b.days) : [];
+const gqMonths = t => Math.max(1, Math.round(t.days / 30));
 function giftQuick() {
   const g = S.me.gift; if (!giftCan()) return giftSheet();
-  sheet(`<div class="gq"><div class="gq-ic"><span class="gq-halo"></span>${ic('gift')}</div><h2>Подарить близкому</h2>
-    <p class="gq-t">Друг или близкий получит неделю VPN бесплатно</p>
-    ${g.first ? `<p class="gq-b">+${g.first} ${daysW(g.first)} вам, когда он оформит подписку</p>` : ''}
-    <div class="cta-wrap"><button class="pill" data-act="gift-send">${ic('send', 's')}Отправить</button></div>
+  const l = gqList(); GQ.vip = false; GQ.i = Math.max(0, l.findIndex(t => t.days >= 85 && t.days <= 95));
+  sheet(`<div class="gq gq-card">${gstHtml('card')}
+    ${l.length ? `<div class="gp-sw gq-sw" data-to="0"><i class="gp-th"></i><button class="on" data-act="gq-kind" data-k="week" aria-pressed="true" aria-label="Неделя">${ic('gift')}</button><button data-act="gq-kind" data-k="vip" aria-pressed="false" aria-label="VIP">${ic('crown')}</button></div>` : ''}
+    <h2>Подарить близкому</h2>
+    <div class="gq-week"><p class="gq-t">Друг или близкий получит неделю VPN бесплатно</p>
+      ${g.first ? `<p class="gq-b">+${g.first} ${daysW(g.first)} вам, когда он оформит подписку</p>` : ''}</div>
+    <div class="gq-vip"><button class="icb" data-act="gq-step" data-d="-1" aria-label="Меньше">${ic('chev', 's')}</button><span class="gq-nom"><b></b><small class="num"></small></span><button class="icb" data-act="gq-step" data-d="1" aria-label="Больше">${ic('chev', 's')}</button></div>
+    <div class="cta-wrap"><button class="pill gq-go" data-act="gift-send">${ic('send', 's')}Отправить</button></div>
     ${g.friends.length ? `<button class="lnk gq-more" data-act="gift-open">Мои друзья · ${g.friends.length}</button>` : ''}</div>`);
+  gstMount('card');
 }
-function giftSend(el) {   // меню телефона, где оно есть (iPhone, браузер, APK 0.2.4+); в Telegram на Android — окно выбора чата Telegram
+function gqPaint(tell) {   // подписи и кнопка под картой; tell — сообщить карте новый номинал (она перебьёт гравировку)
+  const root = $('#sheet .gq-card'), l = gqList(); if (!root) return;
+  const t = l[Math.max(0, Math.min(l.length - 1, GQ.i))], vip = GQ.vip && !!t, sw = $('.gq-sw', root), go = $('.gq-go', root);
+  root.classList.toggle('vip', vip);
+  if (sw) { sw.classList.toggle('on-gift', vip); sw.querySelectorAll('button').forEach(b => { const on = (b.dataset.k === 'vip') === vip; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
+  if (vip) { const m = gqMonths(t); $('.gq-nom b', root).textContent = `${m} ${monthsW(m)}`; $('.gq-nom small', root).textContent = rub(t.price);
+    go.dataset.act = 'gq-pay'; go.innerHTML = `${ic('gift', 's')}Оплатить ${rub(t.price)}`; }
+  else { go.dataset.act = 'gift-send'; go.innerHTML = `${ic('send', 's')}Отправить`; }
+  if (tell && GX.host && GX.ok) gxSay('card:' + (vip ? gqMonths(t) : 0));
+}
+function gqStep(d) { const l = gqList(); if (!GQ.vip || !l.length) return; const i = Math.max(0, Math.min(l.length - 1, GQ.i + d)); if (i === GQ.i) return haptic('light'); GQ.i = i; hapticSel(); gqPaint(true); }
+/* «Отправить» / «Подарить неделю»: сначала сцена упаковки и показ страницы получателя (gsOpen), отправка — её кнопкой.
+   Движение выключено (REDUCED) — без сцены, сразу отправка. via — прежний путь кнопки: giftSendNow (меню телефона) или giftShare (Telegram) */
+function giftSend(el, via = giftSendNow) {
+  if (REDUCED) return via(el);
+  const g = S.me.gift;
+  gsOpen({ url: g.page, send: b => via(b), copy: () => copy(g.page || g.link) });
+}
+function giftSendNow(el) {   // меню телефона, где оно есть (iPhone, браузер, APK 0.2.4+); в Telegram на Android — окно выбора чата Telegram
   const g = S.me.gift, text = 'Дарю тебе неделю LAYER TEAM бесплатно — открой ссылку:\n' + (g.page || g.link);   // страница подарка: открывается в браузере, Telegram другу не нужен
-  if (navigator.share || (APP && NATIVE.share)) { sendText(text); setTimeout(() => SH.open && sheetClose(), 600); return; }
+  if (navigator.share || (APP && NATIVE.share)) { api('/api/gift/sent', { method: 'POST' }).catch(() => {}); sendText(text); setTimeout(() => SH.open && sheetClose(), 600); return; }
   giftShare(el);
 }
 /* после первого включения VPN, когда сервер ответил (рукопожатие), — один раз через полминуты предложить подарить */
@@ -962,7 +1001,7 @@ function giftWowArm() {
   if (LS.get('giftWow')) return;
   setTimeout(() => {
     const v = appJ('vpnState', {});
-    if (v.state !== 'on' || !(v.hs > 0) || !giftCan() || S.stack.length || SH.open || $('#flow.open') || !appHere()) return;
+    if (v.state !== 'on' || !(v.hs > 0) || !giftCan() || S.stack.length || SH.open || $('#flow.open') || $('#intro.open') || !appHere()) return;
     LS.set('giftWow', '1'); LS.set('giftAsked', '1'); haptic('light'); giftQuick();
   }, 25000);
 }
@@ -971,7 +1010,7 @@ function giftNudge() {   // один раз: VPN работает уже сут�
   const since = +LS.get('okSince'); if (!since) { LS.set('okSince', Date.now()); return; }
   if (LS.get('giftAsked') || Date.now() - since < 864e5) return;
   LS.set('giftAsked', '1');
-  setTimeout(() => { if (!S.stack.length && !SH.open && !$('#flow.open')) giftQuick(); }, 1400);
+  setTimeout(() => { if (!S.stack.length && !SH.open && !$('#flow.open') && !$('#intro.open')) giftQuick(); }, 1400);
 }
 const giftShare = el => busy(el, async () => {
   const r = await api('/api/gift/share', { method: 'POST' });
@@ -982,6 +1021,158 @@ const giftShare = el => busy(el, async () => {
   if (!r.share) throw new Error('Ссылка пока недоступна — попробуйте позже');
   PF.openTg(r.share);
 });
+
+/* ---------------- подарок в 3D: одна сцена и одна рамка на всё — страница получателя gift.html ----------------
+   Коробка, карта, материалы и свет живут в одном месте — в gift.html. Приложение держит ОДНУ рамку (iframe, gift.html?app=1) на всю сессию:
+   она создаётся в фоне на главном экране (gxWarm), один раз загружает three.js, рисует текстуры и холсты карт, собирает шейдеры — и замирает
+   (не рисует). Дальше рамка не пересоздаётся и не перезагружается: режимы переключаются командами (gxMode → «mode:{…}»):
+   • card / box — окно «Подарить близкому» / «Подарите неделю VPN»: рамка лежит во весь экран поверх окна, видно только место подарка
+     (clip-path идёт за .gst; страница получает «slot:x:y:w:h» и ставит подарок туда же);
+   • pack — «Отправить»: место раскрывается на весь экран, коробка и карта с того же места уходят в упаковку («packed»);
+   • look — «так увидит друг»: рамка становится экраном телефона — свёрстана в z раз крупнее (zoom внутри) и уменьшена снаружи, поэтому
+     макро-наезд камеры — это возврат к 1:1, а не растягивание картинки: текст и кнопки остаются резкими.
+   Страница в рамке ничего не учитывает (/seen) и не заводит (/claim). WebGL-контекст один; скрытая рамка не рисует. Интро и сцена значков
+   берут контекст себе — перед ними рамку убираем совсем (gxDrop), потом она готовится заново.
+   Пока страница не ответила (нет связи, 3D нет) — прежний значок подарка с ореолом. */
+const giftUrl = (url, mode) => { try { const u = new URL(url, location.href); if (!/^\/gift\/[\w-]+$/.test(u.pathname)) return '';
+  if (PREVIEW) return SRV_ORIGIN() + u.pathname + '?' + mode + '=1&pv=1';   // превью: страница подарка — тоже из превью; с сервера (на GitHub Pages — API_BASE), в dev-туннеле — тот же адрес
+  return location.protocol === 'https:' && u.protocol !== 'https:' ? '' : u.origin + u.pathname + '?' + mode + '=1'; } catch (e) { return ''; } };
+const giftFrame = (src, cls) => { const fr = document.createElement('iframe'); fr.className = cls; fr.title = 'Подарок'; fr.setAttribute('allowtransparency', 'true'); fr.src = src; return fr; };
+const frameDrop = fr => { if (!fr) return; try { fr.src = 'about:blank'; } catch (e) { /* нет */ } fr.remove(); };
+const GX = { box: null, cam: null, frm: null, fr: null, url: '', t0: 0, ok: false, fail: false, host: null, hmode: '', key: '', raf: 0, iv: 0, wt: 0, k: 1, z: 1, fw: 0, fh: 0 };
+function gxMake(u, keep) {
+  // рамка от другого подарка (в превью сменили клиента) или так и не ответила (не было связи) — собираем заново; keep — годится любая готовая
+  if (GX.fr && !$('#gsend.open') && ((!keep && u && GX.url !== u) || (!GX.ok && Date.now() - GX.t0 > 20000))) gxDrop();
+  if (GX.fr) return true; if (GX.fail || !u) return false;
+  const box = document.createElement('div'); box.className = 'gx'; box.innerHTML = '<div class="gx-cam"><div class="gx-fr"></div></div>';
+  const fr = giftFrame(u, 'gx-if'); fr.setAttribute('aria-hidden', 'true'); fr.tabIndex = -1; box.firstChild.firstChild.appendChild(fr); document.body.appendChild(box);
+  Object.assign(GX, { box, cam: box.firstChild, frm: box.firstChild.firstChild, fr, url: u, t0: Date.now(), ok: false, key: '' }); return true;
+}
+function gxDrop() { gstStop(); if (!GX.fr) return; frameDrop(GX.fr); GX.box.remove(); Object.assign(GX, { box: null, cam: null, frm: null, fr: null, ok: false, host: null, key: '' }); }
+function gxWarm() {   // рамка готовится в фоне, пока человек на главном экране
+  clearTimeout(GX.wt); if (GX.fail || !S.me || !giftCan() || (GX.fr && GX.ok && GX.url === giftUrl(S.me.gift.page, 'app'))) return;
+  if (SH.open || $('#intro.open') || $('#gsend.open') || IW.w) return void (GX.wt = setTimeout(gxWarm, 1500));   // занято (окно, интро — у них свой 3D) — чуть позже
+  gxMake(giftUrl(S.me.gift.page, 'app'));
+}
+/* команда странице в рамке: свой адрес — прямым вызовом (место подарка идёт за окном кадр в кадр), чужой (превью на другом адресе) — сообщением */
+function gxSay(s) {
+  const w = GX.fr && GX.ok && GX.fr.contentWindow; if (!w) return;
+  try { if (typeof w.__gx === 'function') return void w.__gx(s); } catch (e) { /* другой адрес */ }
+  try { w.postMessage('gift-look:' + s, '*'); } catch (e) { /* нет */ }
+}
+const gxMode = (m, o) => gxSay('mode:' + JSON.stringify(Object.assign({ m }, o)));
+const gstHtml = (mode = 'box') => `<div class="gst ${mode}"><div class="gst-born" aria-hidden="true"><svg viewBox="0 0 ${mode === 'card' ? '170 108' : '112 112'}"><rect x="2" y="2" width="${mode === 'card' ? 166 : 108}" height="${mode === 'card' ? 104 : 108}" rx="${mode === 'card' ? 11 : 14}" pathLength="100"/></svg>${Array.from({ length: 16 }, (_, k) => { const a = k / 16 * 6.283 + (k % 3) * .4, r = 90 + (k * 37) % 70; return `<i style="--x:${(Math.cos(a) * r).toFixed(0)}px;--y:${(Math.sin(a) * r * .7).toFixed(0)}px;--d:${(k * .09).toFixed(2)}s"></i>`; }).join('')}</div></div>`;
+function gstStop() {   // окно подарка закрылось: рамка прячется и замирает (не уничтожается)
+  clearInterval(GX.iv); cancelAnimationFrame(GX.raf); GX.iv = GX.raf = 0; if (!GX.host) return;
+  GX.host.classList.remove('on', 'pre'); GX.host = null; GX.key = '';
+  if (GX.box) { GX.box.className = 'gx'; GX.box.style.clipPath = ''; } gxSay('pause');
+}
+function gstMount(mode = 'box') {
+  gstStop(); const host = $('#sheet .gst'), g = S.me.gift, u = host && g ? giftUrl(g.page, 'app') : '';
+  if (!u || $('#intro.open') || $('#gsend.open') || IW.w) return;   // WebGL-контекст в приложении один
+  if (!gxMake(u)) return; GX.host = host; GX.hmode = mode;
+  if (GX.ok) gstGo();   // рамка готова — подарок на месте сразу; нет — «рождение» с искрами, пока она не ответит («ready»)
+  GX.iv = setInterval(() => { if (!host.isConnected || !$('#sheet').classList.contains('open')) gstStop(); }, 300);
+}
+function gstGo() {
+  const host = GX.host; if (!host || !GX.ok) return;
+  const follow = () => { if (GX.host !== host || !GX.box) return; const r = host.getBoundingClientRect(), key = [r.left, r.top, r.width, r.height].map(v => v.toFixed(1)).join(':');
+    if (key !== GX.key) { GX.key = key; GX.box.style.clipPath = `inset(${r.top.toFixed(1)}px ${(GX.box.clientWidth - r.right).toFixed(1)}px ${(GX.box.clientHeight - r.bottom).toFixed(1)}px ${r.left.toFixed(1)}px)`; gxSay('slot:' + key); }
+    GX.raf = requestAnimationFrame(follow); };
+  cancelAnimationFrame(GX.raf); gxPhone(false); follow(); gxMode(GX.hmode, { vip: 0, play: 1 }); GX.box.className = 'gx slot on'; host.classList.add('on', 'pre');
+  if (GX.hmode === 'card') gqPaint(true);
+}
+
+/* ---------------- отправка подарка: «упаковать и отдать» + «так его увидит получатель» ----------------
+   «Отправить» в окне подарка открывает сцену на весь экран в той же рамке: место подарка раскрывается, коробка и карта уходят в упаковку
+   (режим pack), потом коробка улетает, титр — и рамка возвращается экраном телефона со страницей получателя (режим look).
+   Меню телефона (navigator.share / NATIVE.share) требует нажатия, поэтому финальное «Отправить» — отдельная кнопка здесь, и отправка
+   вызывается прямо в её обработчике. o: {url, send(el), copy(el)?, wait?, vip? (месяцев — золотая карта), d? (данные показа подарочного срока)} */
+const GS = { o: null, on: false, packed: false, shown: false, lready: false, capEnd: false, t: 0, t2: 0, t3: 0 };
+function gsOpen(o) {
+  gsClose();
+  // рамку у окна подарка забираем как есть: подарок остаётся на экране и с того же места уходит в упаковку
+  clearInterval(GX.iv); cancelAnimationFrame(GX.raf); GX.iv = GX.raf = 0; if (GX.host) GX.host.classList.remove('on', 'pre'); GX.host = null; GX.key = '';
+  if (SH.open) sheetClose();
+  let el = $('#gsend'), bk = $('#gsbk'); if (!el) { el = document.createElement('div'); el.id = 'gsend'; document.body.appendChild(el); }
+  if (!bk) { bk = document.createElement('div'); bk.id = 'gsbk'; document.body.appendChild(bk); }
+  el.innerHTML = `<div class="gs-st gq-ic"><span class="gq-halo"></span>${ic('gift')}</div><div class="gs-vg"></div>
+    <button class="gs-x" data-act="gs-close" aria-label="Закрыть">${ic('x')}</button>
+    <div class="gs-bar"><div class="cta-ic"><button class="pill" data-act="gs-go"${o.wait ? ' disabled' : ''}>${ic('send', 's')}Отправить</button>
+      ${o.copy ? `<button class="cpb icb" data-act="gs-copy" aria-label="Скопировать" title="Скопировать">${ic('copy')}${ic('check')}</button>` : ''}</div></div>`;
+  el.className = 'open plain'; Object.assign(GS, { o, on: false, packed: false, shown: false, lready: false, capEnd: false });
+  haptic(); syncBack();
+  if (!$('#intro.open') && !IW.w) gxMake(giftUrl(o.url, 'app'), true);   // рамки ещё нет (прогрев не успел или дарят только срок) — создаём; упаковка начнётся по «ready»
+  if (GX.fr && GX.ok) gsPack(); else if (GX.box) GX.box.className = 'gx';
+  GS.t2 = setTimeout(() => gsPacked(o), GX.fr ? 9000 : 500);   // сцена не ответила — остаётся значок подарка, кнопка всё равно появляется
+}
+function gsPack() {   // упаковка: рамка — на весь экран (под кнопками сцены), подарок едет в середину свободного места над кнопкой
+  const el = $('#gsend.open'); if (!el || GS.on || !GX.ok || !GS.o) return; GS.on = true;
+  const b = $('.gs-bar', el).getBoundingClientRect(); gxPhone(false); GX.box.style.clipPath = ''; GX.box.className = 'gx stage on';
+  gxMode('pack', { vip: GS.o.vip || 0, area: [0, 0, GX.box.clientWidth, Math.round(b.top) || GX.box.clientHeight - 96], play: 1 });
+  el.classList.remove('plain'); el.classList.add('w3');
+}
+function gsPacked(o) { const el = $('#gsend.open'); if (!el || GS.o !== o || GS.packed) return; clearTimeout(GS.t2); GS.packed = true; el.classList.add('rdy'); haptic('ok'); gsStep(); }
+/* подарок упакован: коробка уходит → титр слово за словом; под титром та же рамка становится экраном телефона и готовит страницу получателя
+   (режим look: сцена встаёт в начало и замирает); титр кончился и страница готова — рамка появляется, сцена стартует сразу */
+function gsStep() {
+  const el = $('#gsend.open'), o = GS.o; if (!el || GS.shown || !GS.packed || !GS.on || !GX.box) return; GS.shown = true;
+  GS.t = setTimeout(() => { if (GS.o !== o || !GX.box) return; GX.box.classList.add('out');
+    const c = document.createElement('div'); c.className = 'gs-cap'; c.innerHTML = 'Как увидят этот | подарок *по* *ссылке*'.split(' ').map((w, k) => w === '|' ? '<br>' : `<span class="${w[0] === '*' ? 'acc' : ''}" style="--k:${k}">${w.replace(/\*/g, '')}</span>`).join(' '); el.appendChild(c);
+    GS.t3 = setTimeout(() => { if (GS.o !== o || !GX.box) return; GX.box.className = 'gx stage phone on'; gxPhone(true); gxMode('look', { z: GX.z, vip: o.vip || 0, d: o.d || null }); }, 560);
+    GS.t = setTimeout(() => { if (GS.o !== o) return; GS.capEnd = true; gsShow(); setTimeout(() => { if (GS.o === o) { GS.lready = true; gsShow(); } }, 5000); }, REDUCED ? 900 : 2100); }, 1100);
+}
+function gsShow() {   // титр досмотрен и сцена получателя готова — показать рамку и запустить
+  const el = $('#gsend.open'), c = el && $('.gs-cap', el); if (!el || !GS.capEnd || !GS.lready || !GX.box || el.classList.contains('ph')) return;
+  if (c) { c.classList.add('out'); setTimeout(() => c.remove(), 500); } el.classList.add('ph'); GX.box.classList.add('ph'); haptic('light');
+  gxSay('play');
+}
+/* «камера» показа: рамка — как экран под макрообъективом. Наезд на кнопку «Открыть подарок», отлёт на раскрытие, снова макро на поле
+   с именем и на «Получить», отлёт на развязку; края кадра темнеют — фокус на том, что нажимают. Фазы присылает страница подарка
+   («cam:open|name|get|wide»).
+   Резкость. Страница в рамке свёрстана в GX.z раз крупнее настоящей (zoom внутри), в покое рамка уменьшена до k/z. Макро увеличивает её
+   ровно в z/k раз — до 1:1: ни в один момент рамка не показана крупнее, чем нарисована, а в макро каждый её пиксель — пиксель экрана.
+   Камера — только сдвиг и масштаб (в целых пикселях), без перспективы и поворотов: под перспективой браузер рисует слой в пониженном
+   разрешении и растягивает (то самое «мыло»), и бесконечный дрейф держит его таким всё время. */
+function gsCam(ph) {
+  const cam = GX.cam, el = $('#gsend.open'); if (!cam || !el || !GX.box.classList.contains('phone')) return;
+  const P = { open: [.5, .8], name: [.5, .765], get: [.5, .8] }[ph];   // точка экрана телефона, которая встаёт в середину кадра: кнопка — в нижней трети, над ней подарок или карта
+  if (!P || REDUCED) { cam.style.transform = ''; el.classList.remove('macro'); return; }
+  const m = GX.z / GX.k;
+  cam.style.transform = `translate3d(${Math.round((.5 - P[0]) * GX.fw * m)}px, ${Math.round((.47 - P[1]) * GX.fh * m)}px, 0) scale(${m})`;
+  el.classList.add('macro');
+}
+/* рамка — экран телефона: страница внутри свёрстана на настоящую ширину экрана (390), но в z раз крупнее, и уменьшена целиком до места в сцене.
+   Размеры и место рамки — целые (ширина и высота чётные): в макро она встаёт пиксель в пиксель */
+function gxPhone(on, keep) {
+  const f = GX.frm, c = GX.cam; if (!f) return;
+  if (!on) { f.style.cssText = ''; c.style.transform = c.style.transformOrigin = ''; return; }
+  const LW = 390, LH = 800, MS = 2.1, cw = c.clientWidth, ch = c.clientHeight, h = Math.max(200, Math.min(ch, (cw - 56) * LH / LW)), k = h / LH;
+  const z = keep ? GX.z : Math.max(1, Math.round(LW * k * MS / 2) * 2 / LW), w2 = Math.round(LW * z / 2), h2 = Math.round(LH * z / 2), ox = Math.round(cw / 2), oy = Math.round(ch / 2);
+  Object.assign(GX, { k, z, fw: LW * k, fh: h });
+  c.style.transformOrigin = `${ox}px ${oy}px`;
+  f.style.left = ox + 'px'; f.style.top = oy + 'px'; f.style.width = w2 * 2 + 'px'; f.style.height = h2 * 2 + 'px'; f.style.margin = `${-h2}px 0 0 ${-w2}px`;
+  f.style.transform = `scale(${(k / z).toFixed(7)})`; f.style.borderRadius = (38 * z).toFixed(1) + 'px'; f.style.setProperty('--u', (z / k).toFixed(3) + 'px');
+}
+function gsClose() {
+  clearTimeout(GS.t); clearTimeout(GS.t2); clearTimeout(GS.t3); const was = GS.on;
+  Object.assign(GS, { o: null, on: false, packed: false, shown: false, lready: false, capEnd: false });
+  const el = $('#gsend'), bk = $('#gsbk'); if (bk) bk.remove();
+  if (el && el.classList.contains('open')) { el.className = ''; el.innerHTML = ''; syncBack(); }
+  if (GX.box && !GX.host) { GX.box.className = 'gx'; gxPhone(false); if (was) gxMode('card', { vip: 0 }); }   // рамка остаётся: встаёт в положение окна подарка и замирает
+}
+window.addEventListener('message', e => {   // от страницы подарка в рамке
+  if (typeof e.data !== 'string' || e.data.indexOf('gift-look:') !== 0 || !GX.fr || e.source !== GX.fr.contentWindow) return; const m = e.data.slice(10), el = $('#gsend.open');
+  if (m.indexOf('ready') === 0) { const first = !GX.ok; GX.ok = true;
+    if (first) { if (GX.host) gstGo(); else if (el && !GS.on) gsPack(); }
+    if (m === 'ready:look' && el && GS.shown) { GS.lready = true; gsShow(); } return; }
+  if (m === 'fail') { GX.fail = true; gxDrop(); if (el) gsPacked(GS.o); return; }   // 3D нет — остаётся значок подарка
+  if (m === 'lost') { const h = GX.host, hm = GX.hmode; if (el) gsClose(); gxDrop(); if (h && h.isConnected && SH.open) gstMount(hm); else gxWarm(); return; }   // система забрала 3D-контекст — рамка собирается заново
+  if (GX.host) { if (m === 'step:1' || m === 'step:-1') gqStep(+m.slice(5)); else if (m === 'hit') haptic('light'); return; }
+  if (!el) return;
+  if (m === 'packed') gsPacked(GS.o); else if (m === 'pk:touch' || m === 'pk:clap') haptic(m === 'pk:clap' ? 'medium' : 'light'); else if (m.indexOf('cam:') === 0) gsCam(m.slice(4));
+});
+window.addEventListener('resize', () => { if ($('#gsend.open') && GX.box && GX.box.classList.contains('phone')) gxPhone(true, true); });
 
 /* ---------------- подарочный срок (core.giftpay_*) ----------------
    Клиент оплачивает другому человеку 1, 3 или 12 месяцев: в окне тарифа переключатель «себе / в подарок» (значки человек и подарок).
@@ -1008,7 +1199,7 @@ function gpPlanSheet(burst) {
   const cur = list.find(t => t.id === S.gpT), base = Math.max(...list.map(t => t.price / t.days));
   sheet(`${gpHead(to ? 'Продлить подарок' : 'В подарок', true)}
     ${to ? `<p class="sub">${esc(to.name)}${to.exp ? ' · до ' + dLong(to.exp) : ''}</p>` : ''}
-    <div class="gp-tl ${burst ? 'in' : ''}">${list.map((t, i) => { const save = Math.round((1 - t.price / t.days / base) * 100), pm = Math.round(t.price / t.days * 30);
+    <div class="gp-tl ${burst ? 'in' : ''}">${[...list].reverse().map((t, i) => { const save = Math.round((1 - t.price / t.days / base) * 100), pm = Math.round(t.price / t.days * 30);
       return `<button class="tariff ${t.id === cur.id ? 'on' : ''}" style="--i:${i}" data-act="gp-pick" data-id="${t.id}"><span class="radio">${ic('check', 'xs')}</span>
         <span class="t"><b>${esc(t.title)}${save >= 3 ? `<span class="badge">−${save}%</span>` : ''}</b><small>${t.days} ${daysW(t.days)}</small></span>
         <span class="p num"><b>${rub(t.price)}</b>${t.days > 45 ? `<small>${rub(pm)} / мес</small>` : ''}</span></button>`; }).join('')}</div>
@@ -1055,6 +1246,23 @@ const gpSend = el => busy(el, async () => {
   if (x) { x.note = note; if (x.state === 'ready') x.state = 'sent'; }
   setTimeout(() => reloadMe().then(() => { if (!SH.open && !S.stack.length) go('home', true); }).catch(() => {}), 1500);
 });
+/* то же для подарочного срока: пока идёт упаковка, сервер готовит сообщение; «Отправить» в сцене — уже с готовым текстом, сразу в меню телефона */
+function gpSendScene(el) {
+  const id = +el.dataset.id, x = gpList().find(v => v.id === id); if (!x) return;
+  if (REDUCED) return gpSend(el);
+  const note = ($('#gp-note') || {}).value || '';
+  const native = !!(navigator.share || (APP && NATIVE.share)), tgS = !native && !!(tg && tg.shareMessage && tg.isVersionAtLeast && tg.isVersionAtLeast('8.0'));
+  let r = null;
+  const o = { url: x.link, wait: true, vip: x.months, d: { paid: true, months: x.months, note: note.trim(), from: x.sign || '' }, copy: () => copy(gpMsg(x, note)),
+    send: () => { if (!r) return;
+      if (r.id && tgS) tg.shareMessage(r.id, sent => { if (sent) { haptic('ok'); toast('Подарок отправлен', 'check'); } });
+      else sendText(r.text + '\n\n' + r.link);
+      x.note = note; if (x.state === 'ready') x.state = 'sent';
+      setTimeout(() => reloadMe().then(() => { if (!SH.open && !S.stack.length) go('home', true); }).catch(() => {}), 1500); } };
+  gsOpen(o);
+  api('/api/giftpay/send', { body: { id, note, tg: tgS ? 1 : 0 } }).then(d => { r = d; const b = GS.o === o && $('#gsend [data-act=gs-go]'); if (b) b.disabled = false; })
+    .catch(e => { if (GS.o === o) gsClose(); toast((e && e.message) || 'Не получилось — попробуйте ещё раз'); });
+}
 function gpOpen(to) {   // ?open=giftpay — из уведомления: «подарок готов» или «продлить подарок»
   if (!GP()) return;
   if (to && gpList().some(x => x.state === 'claimed' && x.to === to)) return gpRenew(to);
@@ -1221,13 +1429,14 @@ function planSheet(kind) {
   S.planKind = kind;
   if (S.gpMode === 'gift' && gpCan()) return gpPlanSheet();   // переключатель «в подарок»
   if (!tiers.includes(S.planDev)) S.planDev = tiers.includes(sub.max_devices) ? sub.max_devices : tiers[0];
-  const list = tierList(S.planDev);
-  if (!list.find(t => t.id === S.tariff)) S.tariff = (list.find(t => t.days === (sub.period_days || 30)) || list[0]).id;
+  const list = tierList(S.planDev);   // якорь — первая строка: сроки от года к месяцу, выбраны 3 месяца (или свой срок, если он длиннее)
+  if (!list.find(t => t.id === S.tariff)) { const want = Math.max(90, sub.period_days || 0);
+    S.tariff = (list.find(t => t.days === want) || list.find(t => t.days >= 85) || list[list.length - 1]).id; }
   const cur = list.find(t => t.id === S.tariff), base = Math.max(...list.map(t => t.price / t.days)), tooMany = sub.devices.length > S.planDev;
   sheet(`${gpHead(kind === 'buy' ? 'Выберите тариф' : 'Продление', false)}
     ${kind !== 'buy' && sub.active && sub.exp > Date.now() ? `<p class="sub">сейчас до ${dLong(sub.exp)}</p>` : ''}
     ${tiers.length > 1 ? `<div class="seg">${tiers.map(n => `<button class="${n === S.planDev ? 'on' : ''}" data-act="plan-dev" data-n="${n}">${n === 1 ? '1 устройство' : 'До ' + n + ' ' + devW(n)}</button>`).join('')}</div>` : ''}
-    ${list.map(t => { const save = Math.round((1 - t.price / t.days / base) * 100), pm = Math.round(t.price / t.days * 30);
+    ${[...list].reverse().map(t => { const save = Math.round((1 - t.price / t.days / base) * 100), pm = Math.round(t.price / t.days * 30);
       return `<button class="tariff ${t.id === S.tariff ? 'on' : ''}" data-act="pick" data-id="${t.id}"><span class="radio">${ic('check', 'xs')}</span>
         <span class="t"><b>${esc(t.title)}${save >= 3 ? `<span class="badge">−${save}%</span>` : ''}</b><small>${t.days} ${daysW(t.days)}</small></span>
         <span class="p num"><b>${rub(t.price)}</b>${t.days > 45 ? `<small>${rub(pm)} / мес</small>` : ''}</span></button>`; }).join('')}
@@ -1980,8 +2189,23 @@ function todayDraw(el, ov, us, th) {
         <div class="tile"><span class="k">Активных</span><span class="v num">${roll('s-act', stats.active, true)}<small> из ${stats.total}</small></span></div>
         <div class="tile"><span class="k">Доход за 30 дней</span><span class="v num">${rubR('s-inc', stats.income30, true)}</span></div></div>
       <div class="group" style="margin-top:10px">
-        ${row('users', 'Ждут доступа', '', `<span class="num">${waiting}</span>`, 'clients-new')}</div>`;
+        ${row('users', 'Ждут доступа', '', `<span class="num">${waiting}</span>`, 'clients-new')}
+        ${ov.funnel ? row('gift', 'Подарки · 30 дней', '', `<span class="num">${ov.funnel.week.sent + ov.funnel.paid.bought}</span>`, 'a-funnel') : ''}</div>`;
   animateRings(td);
+}
+/* Воронка подарков за 30 дней: на каждом шаге — сколько дошло. Полоса — доля от самого большого шага, растёт по очереди;
+   цифры — барабаны. Неделя другу: «Отправить» → открыл страницу → принял → VPN заработал → оплатил. Подарочный срок — свой путь. */
+function funnelSheet() {
+  const f = S.overview && S.overview.funnel; if (!f) return;
+  const part = (steps, k0) => { const mx = Math.max(1, ...steps.map(x => x[2]));
+    return steps.map(([icon, title, n], i) => row(icon, title, `<i class="fn-bar ${n ? '' : 'z'}" style="--w:${(n / mx).toFixed(3)};--k:${k0 + i}"><b></b></i>`,
+      `<span class="num">${roll('fn-' + (k0 + i), n, true)}</span>`)).join(''); };
+  const w = f.week, p = f.paid;
+  sheet(`<h2>Подарки</h2><p class="sub">за ${f.days} ${daysW(f.days)}</p>
+    <div class="cap">Неделя другу${w.senders ? ` · дарили ${w.senders}` : ''}</div><div class="group fn">${part([['send', 'Отправили', w.sent], ['eye', 'Открыли', w.opened],
+      [['gift', 'acc'], 'Приняли', w.took], ['bolt', 'Включили VPN', w.on], [['check', 'acc'], 'Оплатили', w.paid]], 0)}</div>
+    <div class="cap">Подарочный срок</div><div class="group fn">${part([['wallet', 'Оплатили', p.bought], ['send', 'Отправили', p.sent],
+      ['eye', 'Открыли', p.opened], [['check', 'acc'], 'Получили', p.took]], 5)}</div>`);
 }
 async function payDecide(btn) {
   await busy(btn, async () => { const r = await api('/api/admin/payment/' + btn.dataset.id, { body: { action: btn.dataset.a } }); haptic('ok'); toast(r.result, 'check'); await reloadMe(); go(S.tab, true); });
@@ -1990,11 +2214,11 @@ async function payDecide(btn) {
 /* ---------------- админ: «Настройки» — редкое, разложено по смыслу ---------------- */
 function pgHub(el) {
   const sp = S.me.server_paid, ts = S.me.tariffs, gs = S.me.guides, sv = S.me.server, sl = S.me.split;
-  const minP = ts.length ? Math.min(...ts.map(t => t.price)) : 0;
+  const pm = ts.filter(t => t.days > 0), minP = pm.length ? Math.min(...pm.map(t => Math.round(t.price / t.days * 30))) : 0;   // самая выгодная цена месяца
   el.innerHTML = `<h1 class="large">Настройки</h1><p class="sub">${esc(sv.name)} · ${esc(countryName(sv))}</p>
     <div class="group">${row(['key', 'acc'], 'Мой VPN', '', '', 'mine')}</div>
     <div class="cap">Что видят клиенты</div><div class="group">
-      ${row('layers', 'Цены', ts.length ? `${ts.length} ${plural(ts.length, 'тариф', 'тарифа', 'тарифов')} · от ${rub(minP)}` : 'не заданы — клиенты не смогут оплатить', '', 'set-prices')}
+      ${row('layers', 'Цены', ts.length ? `${ts.length} ${plural(ts.length, 'тариф', 'тарифа', 'тарифов')} · от ${rub(minP)}/мес` : 'не заданы — клиенты не смогут оплатить', '', 'set-prices')}
       ${row('wallet', 'Куда переводить оплату', S.me.pay && S.me.pay.phone ? esc([fmtPhone(S.me.pay.phone), payToName(S.me.pay.bank)].filter(Boolean).join(' · ')) : S.me.pay_details ? esc(S.me.pay_details.split('\n')[0]) : 'не указано', '', 'set-pay')}
       ${row('split', 'Банки без VPN', sl.has_file ? 'список сайтов · обновлён ' + dShort(sl.updated * 1000) : 'список не загружен', '', 'a-split')}
       ${row('book', 'Инструкции', `${gs.length} ${plural(gs.length, 'инструкция', 'инструкции', 'инструкций')}`, '', 'a-guides')}
@@ -2739,6 +2963,7 @@ const A = {
   'a-users': () => push(pgUsers), 'a-guides': () => push(pgGuides), 'a-split': () => push(pgSplit), 'a-news': () => push(pgNews), 'a-settings': () => push(pgSettings),
   'a-user': el => push(pgUser(el.dataset.key)),
   'a-gift': () => push(pgGiftAdmin),
+  'a-funnel': () => { haptic(); funnelSheet(); },
   'a-apk': () => apkSheet(),
   'apk-me': () => apkMeSheet(),
   'apk-me-dl': () => { const d = S.apkMe; if (!d || !d.url) return;   // код — сразу в буфер: в приложении он подставится сам
@@ -2753,14 +2978,20 @@ const A = {
   'pv-intro': () => { sheetClose(); setTimeout(introOpen, 320); },
   'gift-open': () => { haptic(); giftSheet(); },
   'gift-quick': () => { haptic(); giftQuick(); },
-  'gift-send': el => giftSend(el),
+  'gift-send': el => giftSend(el), 'gift-give': el => giftSend(el, giftShare),
+  'gq-kind': el => { const v = el.dataset.k === 'vip'; if (GQ.vip === v) return; GQ.vip = v; hapticSel(); gqPaint(true); },
+  'gq-step': el => gqStep(+el.dataset.d),
+  'gq-pay': () => { const t = gqList()[GQ.i]; if (!t) return; S.gpMode = 'gift'; S.gpT = t.id; S.gpTo = ''; payOpen({ tariffId: t.id, gift: true, to: '' }); },
+  'gs-close': () => { haptic(); gsClose(); },
+  'gs-go': el => { const o = GS.o; if (!o || el.disabled) return; o.send(el); setTimeout(() => { if (GS.o === o) gsClose(); }, 900); },   // отправка — прямо в обработчике нажатия: меню телефона требует жеста
+  'gs-copy': el => { if (!GS.o || !GS.o.copy) return; GS.o.copy(el); cpFlash(el); haptic('ok'); },
   'gp-mode': el => { const g = el.dataset.m === 'gift'; if ((S.gpMode === 'gift') === g) return; S.gpFlip = !g; S.gpMode = g ? 'gift' : 'self'; hapticSel();
     if (g) { S.gpTo = ''; gpPlanSheet(true); } else { nyDetach(); planSheet(S.planKind || 'buy'); } gpFlipNow(); },
   'gp-pick': el => { S.gpT = +el.dataset.id; haptic(); gpPlanSheet(); },
   'gp-pay': () => payOpen({ tariffId: S.gpT, gift: true, to: S.gpTo || '' }),
   'gp-open': el => gpSendSheet(+el.dataset.id),
   'gp-who': el => { haptic(); gpRenew(el.dataset.to); },
-  'gp-send': el => gpSend(el),
+  'gp-send': el => gpSendScene(el),
   'gp-copy': el => { const x = gpList().find(v => v.id === +el.dataset.id); if (!x) return; copy(gpMsg(x, ($('#gp-note') || {}).value || '')); cpFlash(el); haptic('ok'); },
   'a-giftpay': () => push(pgGiftPayAdmin),
   'gpa-on': el => busy(el, async () => { await api('/api/admin/giftpay', { body: { on: S.gpA && S.gpA.on ? 0 : 1 } }); haptic('ok'); repaint(); }),
@@ -3077,16 +3308,16 @@ document.addEventListener('touchend', e => {
   if ($('#guide').classList.contains('open') && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) { dx < 0 ? guideNext() : A['g-prev'](); return; }
 }, { passive: true });
 
-/* ---------------- интро: первое открытие — чем наш VPN лучше ----------------
-   Настоящее 3D на WebGL (three.js лежит в vendor/ и грузится только для интро): объёмные освещённые сцены, туман,
-   свечение, камера летит по плавным дугам. Подписи — живой HTML, привязанный к точкам 3D-мира.
-   Текст — титрами внутри анимации, как в моушн-графике: фраза появляется слово за словом, следом — то, о чём она,
-   и держится, пока её успеют прочесть. Абзац внизу показывается, только если 3D не запустилось.
-   1) обычный VPN: сервер «VPN», облепленный толпой людей с телефонами → пролёт к нашему светящемуся серверу, где только свои;
-   2) раздельное туннелирование: поток с телефона делится — в светящийся туннель VPN и напрямую к банкам и маркетплейсам;
-   3) подарок: коробка мягко открывается, билетики «+7 дней» по дугам летят к друзьям, над коробкой загорается корона.
-   Всё движение — на плавных кривых (ease-in-out), без рывков. Сцена — функция от времени, поэтому листать можно в обе стороны. */
+/* ---------------- интро: первое открытие — «привычные приложения открываются влёт» ----------------
+   Быстрый монтаж ударами: значок приложения влетает из глубины, на долю секунды на нём кружок загрузки — щелчок — открыто
+   (лаймовая галочка), ударная волна в цвет бренда, лёгкая вибрация. Группа = один тезис-титр (слово за словом), группы листаются
+   как сторис: полоски сверху, свайп, тап справа/слева, удержание — пауза, «Пропустить». В конце — удар нашего логотипа, и он
+   улетает на своё место: в шапку главного экрана или на стартовый экран APK (introFinale).
+   Сцена — функция от времени на transform/opacity (без WebGL: работает везде и держит 60 к/с); REDUCED — статичный кадр группы.
+   Значки — Simple Icons (CC0), пути вшиты; у кого значка там нет (Ozon, Wildberries, Яндекс) — плитка в цвет бренда с названием.
+   Последняя группа — российские приложения «не выключая VPN» — только там, где это правда: в APK (SPLIT_IN). */
 const INTRO_KEY = 'intro1';
+const IW = { w: null, host: null };   // 3D-сцена значков: интро и фон стартового экрана (iconWorld)
 const IN = { i: -1, raf: 0, last: 0, paused: false, st: 0, slides: [], w: null };
 const EZ = { out: x => 1 - Math.pow(1 - x, 3), in: x => x * x * x, inOut: x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2,
   quint: x => x < .5 ? 16 * Math.pow(x, 5) : 1 - Math.pow(-2 * x + 2, 5) / 2, sine: x => -(Math.cos(Math.PI * x) - 1) / 2,
@@ -3094,59 +3325,214 @@ const EZ = { out: x => 1 - Math.pow(1 - x, 3), in: x => x * x * x, inOut: x => x
 const cl01 = x => x < 0 ? 0 : x > 1 ? 1 : x;
 const seg = (t, a, b) => cl01((t - a) / (b - a));   // доля пути внутри отрезка времени [a, b]
 const REDUCED = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-const NUMW = { 2: 'двумя', 3: 'тремя', 4: 'четырьмя', 5: 'пятью' };
 let threeP = null;
 const loadThree = () => threeP || (threeP = new Promise((ok, no) => {
   if (window.THREE) return ok();
   const s = document.createElement('script'); s.src = 'vendor/three.min.js?v=158'; s.onload = () => window.THREE ? ok() : no(new Error('3d')); s.onerror = () => { threeP = null; no(new Error('3d')); };
   document.head.appendChild(s); }));
 
-function introSlides() {
-  const g = S.me.gift || {}, s = [
-    { dur: 27, t: 'Сервер не на сотню человек', d: 'На обычных VPN один сервер делят сто и больше человек — отсюда тормоза. У нас — закрытый клуб: на сервере только свои, поэтому скорость всегда хорошая.' },
-    { dur: 26, t: 'Банки работают с VPN', d: APP ? 'Раздельное туннелирование уже встроено в приложение: Wildberries, Ozon, банки и Госуслуги сами идут напрямую, а всё остальное — через VPN. Выключать его больше не придётся. А российские приложения не видят наш сервер — поэтому его не блокируют, и он не глючит.' : 'Мы даём специальный файл для AmneziaVPN: с ним Wildberries, Ozon, банки и Госуслуги идут напрямую, а всё остальное — через VPN. Выключать его больше не придётся. А российские сайты не видят наш сервер — поэтому его не блокируют, и он не глючит.' }];
-  if (g.on) s.push({ dur: 17, t: 'Дарите VPN близким', d: `Подарите другу неделю бесплатного доступа. Он оформит подписку — вам +${g.first || 30} ${daysW(g.first || 30)}. А с ${NUMW[g.goal] || g.goal || 4} друзьями VPN для вас бесплатный.` });
+const BR = {   // d — путь значка в поле 24×24 (Simple Icons, CC0); tx — название вместо значка
+  instagram: { gr: ['#feda75', '#fa7e1e', '#d62976', '#962fbf', '#4f5bd5'], bg: 'radial-gradient(circle at 30% 107%, #fdf497 0%, #fdf497 5%, #fd5949 45%, #d6249f 60%, #285aeb 90%)', fg: '#fff', hit: '#e1306c', d: 'M7.0301.084c-1.2768.0602-2.1487.264-2.911.5634-.7888.3075-1.4575.72-2.1228 1.3877-.6652.6677-1.075 1.3368-1.3802 2.127-.2954.7638-.4956 1.6365-.552 2.914-.0564 1.2775-.0689 1.6882-.0626 4.947.0062 3.2586.0206 3.6671.0825 4.9473.061 1.2765.264 2.1482.5635 2.9107.308.7889.72 1.4573 1.388 2.1228.6679.6655 1.3365 1.0743 2.1285 1.38.7632.295 1.6361.4961 2.9134.552 1.2773.056 1.6884.069 4.9462.0627 3.2578-.0062 3.668-.0207 4.9478-.0814 1.28-.0607 2.147-.2652 2.9098-.5633.7889-.3086 1.4578-.72 2.1228-1.3881.665-.6682 1.0745-1.3378 1.3795-2.1284.2957-.7632.4966-1.636.552-2.9124.056-1.2809.0692-1.6898.063-4.948-.0063-3.2583-.021-3.6668-.0817-4.9465-.0607-1.2797-.264-2.1487-.5633-2.9117-.3084-.7889-.72-1.4568-1.3876-2.1228C21.2982 1.33 20.628.9208 19.8378.6165 19.074.321 18.2017.1197 16.9244.0645 15.6471.0093 15.236-.005 11.977.0014 8.718.0076 8.31.0215 7.0301.0839m.1402 21.6932c-1.17-.0509-1.8053-.2453-2.2287-.408-.5606-.216-.96-.4771-1.3819-.895-.422-.4178-.6811-.8186-.9-1.378-.1644-.4234-.3624-1.058-.4171-2.228-.0595-1.2645-.072-1.6442-.079-4.848-.007-3.2037.0053-3.583.0607-4.848.05-1.169.2456-1.805.408-2.2282.216-.5613.4762-.96.895-1.3816.4188-.4217.8184-.6814 1.3783-.9003.423-.1651 1.0575-.3614 2.227-.4171 1.2655-.06 1.6447-.072 4.848-.079 3.2033-.007 3.5835.005 4.8495.0608 1.169.0508 1.8053.2445 2.228.408.5608.216.96.4754 1.3816.895.4217.4194.6816.8176.9005 1.3787.1653.4217.3617 1.056.4169 2.2263.0602 1.2655.0739 1.645.0796 4.848.0058 3.203-.0055 3.5834-.061 4.848-.051 1.17-.245 1.8055-.408 2.2294-.216.5604-.4763.96-.8954 1.3814-.419.4215-.8181.6811-1.3783.9-.4224.1649-1.0577.3617-2.2262.4174-1.2656.0595-1.6448.072-4.8493.079-3.2045.007-3.5825-.006-4.848-.0608M16.953 5.5864A1.44 1.44 0 1 0 18.39 4.144a1.44 1.44 0 0 0-1.437 1.4424M5.8385 12.012c.0067 3.4032 2.7706 6.1557 6.173 6.1493 3.4026-.0065 6.157-2.7701 6.1506-6.1733-.0065-3.4032-2.771-6.1565-6.174-6.1498-3.403.0067-6.156 2.771-6.1496 6.1738M8 12.0077a4 4 0 1 1 4.008 3.9921A3.9996 3.9996 0 0 1 8 12.0077' },
+  youtube: { bg: '#fff', fg: '#ff0000', hit: '#ff0000', d: 'M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z' },
+  tiktok: { bg: '#000', fg: '#fff', hit: '#25f4ee', cls: 'tt', d: 'M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z' },
+  facebook: { bg: '#0866ff', fg: '#fff', hit: '#0866ff', d: 'M9.101 23.691v-7.98H6.627v-3.667h2.474v-1.58c0-4.085 1.848-5.978 5.858-5.978.401 0 .955.042 1.468.103a8.68 8.68 0 0 1 1.141.195v3.325a8.623 8.623 0 0 0-.653-.036 26.805 26.805 0 0 0-.733-.009c-.707 0-1.259.096-1.675.309a1.686 1.686 0 0 0-.679.622c-.258.42-.374.995-.374 1.752v1.297h3.919l-.386 2.103-.287 1.564h-3.246v8.245C19.396 23.238 24 18.179 24 12.044c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.628 3.874 10.35 9.101 11.647Z' },
+  x: { bg: '#000', fg: '#fff', hit: '#ffffff', d: 'M14.234 10.162 22.977 0h-2.072l-7.591 8.824L7.251 0H.258l9.168 13.343L.258 24H2.33l8.016-9.318L16.749 24h6.993zm-2.837 3.299-.929-1.329L3.076 1.56h3.182l5.965 8.532.929 1.329 7.754 11.09h-3.182z' },
+  openai: { bg: '#fff', fg: '#000', hit: '#ffffff', d: 'M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z' },
+  claude: { bg: '#d97757', fg: '#fff', hit: '#d97757', d: 'm4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z' },
+  googlegemini: { bg: '#fff', fg: 'url(#ib-gem)', hit: '#8e75b2', defs: '<defs><linearGradient id="ib-gem" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#4285f4"/><stop offset=".55" stop-color="#9b72cb"/><stop offset="1" stop-color="#d96570"/></linearGradient></defs>', d: 'M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81' },
+  whatsapp: { bg: '#25d366', fg: '#fff', hit: '#25d366', d: 'M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z' },
+  telegram: { bg: '#fff', fg: '#26a5e4', hit: '#26a5e4', cls: 'lg', d: 'M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z' },
+  discord: { bg: '#5865f2', fg: '#fff', hit: '#5865f2', d: 'M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z' },
+  roblox: { bg: '#111316', fg: '#fff', hit: '#ffffff', d: 'M18.926 23.998 0 18.892 5.075.002 24 5.108ZM15.348 10.09l-5.282-1.453-1.414 5.273 5.282 1.453z' },
+  vk: { bg: '#0077ff', fg: '#fff', hit: '#0077ff', d: 'm9.489.004.729-.003h3.564l.73.003.914.01.433.007.418.011.403.014.388.016.374.021.36.025.345.03.333.033c1.74.196 2.933.616 3.833 1.516.9.9 1.32 2.092 1.516 3.833l.034.333.029.346.025.36.02.373.025.588.012.41.013.644.009.915.004.98-.001 3.313-.003.73-.01.914-.007.433-.011.418-.014.403-.016.388-.021.374-.025.36-.03.345-.033.333c-.196 1.74-.616 2.933-1.516 3.833-.9.9-2.092 1.32-3.833 1.516l-.333.034-.346.029-.36.025-.373.02-.588.025-.41.012-.644.013-.915.009-.98.004-3.313-.001-.73-.003-.914-.01-.433-.007-.418-.011-.403-.014-.388-.016-.374-.021-.36-.025-.345-.03-.333-.033c-1.74-.196-2.933-.616-3.833-1.516-.9-.9-1.32-2.092-1.516-3.833l-.034-.333-.029-.346-.025-.36-.02-.373-.025-.588-.012-.41-.013-.644-.009-.915-.004-.98.001-3.313.003-.73.01-.914.007-.433.011-.418.014-.403.016-.388.021-.374.025-.36.03-.345.033-.333c.196-1.74.616-2.933 1.516-3.833.9-.9 2.092-1.32 3.833-1.516l.333-.034.346-.029.36-.025.373-.02.588-.025.41-.012.644-.013.915-.009ZM6.79 7.3H4.05c.13 6.24 3.25 9.99 8.72 9.99h.31v-3.57c2.01.2 3.53 1.67 4.14 3.57h2.84c-.78-2.84-2.83-4.41-4.11-5.01 1.28-.74 3.08-2.54 3.51-4.98h-2.58c-.56 1.98-2.22 3.78-3.8 3.95V7.3H10.5v6.92c-1.6-.4-3.62-2.34-3.71-6.92Z' },
+  ozon: { bg: '#005bff', fg: '#fff', hit: '#005bff', tx: 'OZON' },
+  wildberries: { gr: ['#5a1e9c', '#a429c8', '#ed3cca'], bg: 'linear-gradient(135deg, #ed3cca, #a429c8 55%, #5a1e9c)', fg: '#fff', hit: '#cb11ab', tx: 'WB' },
+  yandex: { bg: '#fc3f1d', fg: '#fff', hit: '#fc3f1d', tx: 'Я', cls: 'big' },
+  bank: { bg: '#17171c', fg: '#b8f33c', hit: '#b8f33c', ic: 'wallet' } };
+const SPLIT_IN = APP && !WIN;   // только APK: российские приложения идут мимо VPN сами. Вернуть для WIN, когда LayerTeam.exe начнёт применять общий список (этап 2 Windows-клиента)
+function introSlides() {   // группа = тезис: *слово* — лаймом и вместе с последним ударом, | — новая строка
+  const s = [
+    { dur: 3.2, cap: 'Instagram и YouTube | *влёт*', ids: ['instagram', 'youtube', 'tiktok', 'facebook', 'x'] },
+    { dur: 2.6, cap: 'ChatGPT, Claude, Gemini | *работают*', ids: ['openai', 'claude', 'googlegemini'] },
+    { dur: 2.9, cap: 'Звонки снова | *проходят*', ids: ['whatsapp', 'telegram', 'discord', 'roblox'] }];
+  if (SPLIT_IN) s.push({ dur: 3.2, cap: 'Ozon и банк — | *не* *выключая* *VPN*', ids: ['ozon', 'wildberries', 'yandex', 'vk', 'bank'] });
   return s;
 }
+const introEl = () => { let el = $('#intro'); if (!el) { el = document.createElement('div'); el.id = 'intro'; document.body.appendChild(el); introGestures(el); } return el; };
 function introOpen() {
   IN.slides = introSlides(); IN.i = -1; IN.st = 0; IN.paused = false; IN.closing = false;
-  let el = $('#intro'); if (!el) { el = document.createElement('div'); el.id = 'intro'; document.body.appendChild(el); introGestures(el); }
+  const el = introEl();
   if (IN.w) { IN.w.stop(); IN.w = null; }
-  el.innerHTML = `<canvas class="in-cv"></canvas><div class="in-hud"></div><div class="in-vig"></div>
-    <div class="in-top"><div class="in-bars">${IN.slides.map(() => '<i><b></b></i>').join('')}</div><button class="in-skip" data-act="intro-skip">Пропустить</button></div>
-    <div class="in-sp"></div>
-    <div class="in-copy"><h2 class="in-t"></h2><p class="in-d"></p></div>`;
-  el.classList.remove('closing', 'w3'); el.classList.add('open', 'loading');
-  introGo(0);
+  gstStop(); gsClose(); gxDrop(); iwStop();
+  el.innerHTML = `<div class="ib"><div class="ib-floor"><i></i></div><canvas class="ib-cv" aria-hidden="true"></canvas><div class="ib-st"><div class="in-cap ib-cap"></div><div class="ib-grid"></div></div></div><div class="in-vig"></div>
+    <div class="in-top"><div class="in-bars">${IN.slides.map(() => '<i><b></b></i>').join('')}</div><button class="in-skip" data-act="intro-skip">Пропустить</button></div>`;
+  el.classList.remove('closing', 'loading', 'fin', 'fin-out'); el.classList.add('open', 'w3');
   PF.back(true);
-  cancelAnimationFrame(IN.raf); IN.last = 0; IN.raf = requestAnimationFrame(introLoop);
-  loadThree().then(() => {
-    if (!el.classList.contains('open')) return;
-    try { IN.w = introWorld3($('.in-cv', el), $('.in-hud', el), IN.slides.length); IN.w.go(IN.i, true, IN.st); el.classList.add('w3'); } catch (e) { IN.w = null; }
-    el.classList.remove('loading');
-  }).catch(() => el.classList.remove('loading'));   // без 3D интро всё равно работает: остаются тексты
+  // значки — в настоящем 3D (three.js); пока он грузится (не дольше трёх секунд), сцена ждёт. Не загрузился или WebGL нет — те же удары плоскими плитками
+  let begun = false;
+  const begin = w3 => { if (begun || !el.classList.contains('open') || IN.closing) { if (w3) w3.stop(); return; } begun = true;
+    IN.w = introBam(el, IN.slides, w3); introGo(0); cancelAnimationFrame(IN.raf); IN.last = 0; IN.raf = requestAnimationFrame(introLoop); };
+  const wd = setTimeout(() => begin(null), 3000);
+  loadThree().then(() => { clearTimeout(wd); let w3 = null; if (!begun) { try { w3 = iconWorld($('.ib-cv', el), { mode: 'intro' }); el.querySelector('.ib').classList.add('d3'); } catch (e) { w3 = null; } } begin(w3); }).catch(() => { clearTimeout(wd); begin(null); });
 }
 function introGo(i) {
   const el = $('#intro'), n = IN.slides.length; if (!el || i < 0 || i >= n || i === IN.i) return;
-  const first = IN.i < 0; IN.i = i; IN.st = 0;
+  IN.i = i; IN.st = 0;
   el.querySelectorAll('.in-bars i').forEach((b, k) => { b.className = k < i ? 'done' : k === i ? 'on' : ''; b.firstChild.style.transform = k < i ? 'scaleX(1)' : 'scaleX(0)'; });
-  if (IN.w) IN.w.go(i, first, 0);
-  const sl = IN.slides[i], copy = $('.in-copy', el);
-  copy.classList.remove('show'); void copy.offsetWidth;
-  $('.in-t', el).innerHTML = sl.t.split(' ').map((w, k) => `<span style="--k:${k}">${esc(w)}</span>`).join(' ');
-  $('.in-d', el).textContent = sl.d; copy.classList.add('show');
-  if (!first) haptic('light');
+  if (IN.w) IN.w.go(i);
 }
-const introNext = () => { if (IN.i < IN.slides.length - 1) introGo(IN.i + 1); };
+const introNext = () => { if (IN.i < IN.slides.length - 1) introGo(IN.i + 1); else introClose(true); };
 function introLoop(now) {
   const el = $('#intro'); if (!el || !el.classList.contains('open')) return;
   const dt = IN.last ? Math.min(.05, (now - IN.last) / 1000) : 0; IN.last = now;
-  const d = IN.paused ? 0 : dt; IN.st += d;
-  if (IN.w) IN.w.tick(d);
-  const dur = (IN.slides[IN.i] || {}).dur || 10, bar = el.querySelector('.in-bars i.on b'); if (bar) bar.style.transform = `scaleX(${cl01(IN.st / dur)})`;
+  const d = IN.paused || IN.closing ? 0 : dt; IN.st += d;
+  if (IN.w) IN.w.tick(d, IN.st);
+  const dur = (IN.slides[IN.i] || {}).dur || 3, bar = el.querySelector('.in-bars i.on b'); if (bar) bar.style.transform = `scaleX(${cl01(IN.st / dur)})`;
   if (!IN.paused && IN.st > dur && IN.i < IN.slides.length - 1) introGo(IN.i + 1);
-  else if (!IN.paused && IN.st > dur && !IN.closing) introClose(true);   // последняя сцена досмотрена — «Добро пожаловать»
+  else if (!IN.paused && IN.st > dur && !IN.closing) introClose(true);   // последняя группа досмотрена — удар логотипа
   IN.raf = requestAnimationFrame(introLoop);
+}
+/* Значки в настоящем 3D (three.js): каждая плитка — объёмная пластина с фаской, глянцем и отражениями, на лицевой и обратной
+   стороне — значок приложения. Плитка влетает из глубины, вращаясь вокруг своей оси (быстро → замедление), на ней кружок загрузки —
+   щелчок: полный оборот с разгоном и торможением, плитка загорается, вспышка и кольцо в цвет бренда, лаймовая галочка.
+   Два вида одной сцены: 'intro' — группы по тезисам (время ведёт introBam: set(ids…) и draw(t)); 'bg' — фон стартового экрана:
+   карусель, значки по одному выходят вперёд и «открываются» (идёт сама). Фон прозрачный; stop() освобождает WebGL. */
+function iconWorld(cv, o) {
+  const T = window.THREE, TAU = Math.PI * 2, bg = o.mode === 'bg', mx = x => Math.max(.001, x);
+  const ren = new T.WebGLRenderer({ canvas: cv, alpha: true, antialias: true, powerPreference: 'high-performance' });
+  ren.setPixelRatio(Math.min(2, devicePixelRatio || 1)); ren.outputColorSpace = T.SRGBColorSpace; ren.toneMapping = T.ACESFilmicToneMapping; ren.toneMappingExposure = 1.1; ren.setClearColor(0, 0);
+  const scene = new T.Scene(), cam = new T.PerspectiveCamera(36, 1, 10, 6000);
+  let W = 1, H = 1, dist = 900, R = 220, dead = false;
+  const fit = () => { W = cv.clientWidth || 1; H = cv.clientHeight || 1; ren.setSize(W, H, false); cam.aspect = W / H; const th = Math.tan(cam.fov * Math.PI / 360);
+    if (bg) { dist = 900; R = Math.max(190, Math.min(330, 2 * dist * th * cam.aspect * .8)); cam.setViewOffset(W, H, 0, H * .045, W, H); }
+    else { dist = Math.max(640, 392 / (2 * th * cam.aspect)); cam.setViewOffset(W, H, 0, -H * .06, W, H); }
+    cam.position.set(0, bg ? 90 : 0, dist); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix(); };
+  const cnv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
+  const rr2 = (g, x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+  const tex = c => { const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t; };
+  const mkTex = (w, h, draw) => { const [c, g] = cnv(w, h); draw(g); return tex(c); };
+  const FONT = '-apple-system, "SF Pro Display", system-ui, "Segoe UI", Roboto, sans-serif';
+  const glowTex = mkTex(128, 128, g => { const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.25, 'rgba(255,255,255,.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); });
+  const ringTex = mkTex(128, 128, g => { g.strokeStyle = '#fff'; g.lineWidth = 5; g.beginPath(); g.arc(64, 64, 58, 0, TAU); g.stroke(); });
+  const arcTex = mkTex(128, 128, g => { g.lineCap = 'round'; g.lineWidth = 12; g.strokeStyle = 'rgba(255,255,255,.25)'; g.beginPath(); g.arc(64, 64, 46, 0, TAU); g.stroke(); g.strokeStyle = '#fff'; g.beginPath(); g.arc(64, 64, 46, 0, TAU * .3); g.stroke(); });
+  const okTex = mkTex(128, 128, g => { g.fillStyle = '#08080a'; g.beginPath(); g.arc(64, 64, 62, 0, TAU); g.fill(); g.fillStyle = '#b8f33c'; g.beginPath(); g.arc(64, 64, 52, 0, TAU); g.fill();
+    g.strokeStyle = '#0c1400'; g.lineWidth = 13; g.lineCap = g.lineJoin = 'round'; g.beginPath(); g.moveTo(40, 66); g.lineTo(57, 83); g.lineTo(89, 47); g.stroke(); });
+  const spr = (map, color, add) => new T.Sprite(new T.SpriteMaterial({ map, color: color == null ? 0xffffff : color, transparent: true, opacity: 0, depthWrite: false, depthTest: !add, blending: add ? T.AdditiveBlending : T.NormalBlending }));
+  const faceTex = id => mkTex(256, 256, g => { const b = BR[id]; let f = b.bg;
+    if (b.gr) { f = g.createLinearGradient(0, 256, 256, 0); b.gr.forEach((x, i) => f.addColorStop(i / (b.gr.length - 1), x)); }
+    g.fillStyle = f; rr2(g, 3, 3, 250, 250, 60); g.fill(); g.strokeStyle = 'rgba(255,255,255,.2)'; g.lineWidth = 4; rr2(g, 5, 5, 246, 246, 58); g.stroke();
+    if (b.d) { const k = (b.cls === 'lg' ? .68 : .56) * 256 / 24, p = new Path2D(b.d), put = (dx, dy, col) => { g.save(); g.translate(128 - 12 * k + dx, 128 - 12 * k + dy); g.scale(k, k);
+        if (col === 'gem') { col = g.createLinearGradient(0, 24, 24, 0); col.addColorStop(0, '#4285f4'); col.addColorStop(.55, '#9b72cb'); col.addColorStop(1, '#d96570'); } g.fillStyle = col; g.fill(p); g.restore(); };
+      if (b.cls === 'tt') { put(-5, -4, '#25f4ee'); put(5, 4, '#fe2c55'); } put(0, 0, id === 'googlegemini' ? 'gem' : b.fg); }
+    else if (b.tx) { g.fillStyle = b.fg; g.font = `800 ${b.cls === 'big' ? 150 : 66}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(b.tx, 128, b.cls === 'big' ? 136 : 132); }
+    else { g.strokeStyle = b.fg; g.lineWidth = 11; g.lineJoin = g.lineCap = 'round'; rr2(g, 66, 84, 124, 92, 20); g.stroke(); g.beginPath(); g.moveTo(66, 118); g.lineTo(190, 118); g.stroke(); g.beginPath(); g.moveTo(150, 148); g.lineTo(164, 148); g.stroke(); } });
+  const env = mkTex(64, 32, g => { const gr = g.createLinearGradient(0, 0, 0, 32); gr.addColorStop(0, '#c9d0de'); gr.addColorStop(.42, '#30333c'); gr.addColorStop(.58, '#0c0c10'); gr.addColorStop(1, '#1b260b'); g.fillStyle = gr; g.fillRect(0, 0, 64, 32);
+    g.fillStyle = '#ffffff'; g.fillRect(6, 2, 14, 7); g.fillRect(38, 4, 5, 4); g.fillStyle = '#d9ff8a'; g.fillRect(48, 10, 8, 4); });
+  env.mapping = T.EquirectangularReflectionMapping; scene.environment = env;
+  scene.add(new T.HemisphereLight(0xb0b8d0, 0x08080a, .7));
+  const key = new T.DirectionalLight(0xffffff, 1.7); key.position.set(-300, 500, 700); scene.add(key);
+  const rim = new T.DirectionalLight(0xb8f33c, .7); rim.position.set(400, 100, -500); scene.add(rim);
+  const rrShape = (w, h, r) => { const s = new T.Shape(), x = -w / 2, y = -h / 2; s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r); s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h); s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r); s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y); return s; };
+  const bodyG = (() => { const b = 5, g = new T.ExtrudeGeometry(rrShape(90, 90, 18), { depth: 8, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 5, curveSegments: 10 }); g.center(); g.computeVertexNormals(); return g; })(), faceG = new T.PlaneGeometry(92, 92);
+  const mk = id => { const b = BR[id], map = faceTex(id), Hh = new T.Group(), Ss = new T.Group(); Hh.add(Ss);
+    Ss.add(new T.Mesh(bodyG, new T.MeshStandardMaterial({ color: new T.Color(b.hit).lerp(new T.Color(0x101014), .5), roughness: .26, metalness: .8, envMapIntensity: 1.4 })));
+    const fm = new T.MeshStandardMaterial({ map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: .5, roughness: .3, metalness: 0, envMapIntensity: .8, alphaTest: .5 });
+    const f1 = new T.Mesh(faceG, fm); f1.position.z = 9.2; Ss.add(f1); const f2 = new T.Mesh(faceG, fm); f2.position.z = -9.2; f2.rotation.y = Math.PI; Ss.add(f2);
+    const gl = spr(glowTex, b.hit, true); gl.position.z = -40; Hh.add(gl); const ring = spr(ringTex, b.hit, true); Hh.add(ring);
+    const ld = spr(arcTex); ld.position.z = 40; ld.scale.set(38, 38, 1); Hh.add(ld); const ok = spr(okTex); ok.position.set(42, -42, 44); Hh.add(ok);
+    Hh.visible = false; scene.add(Hh); return { id, H: Hh, S: Ss, fm, gl, ring, ld, ok, k: 0, x: 0, y: 0, sc: 1, t0: 0 }; };
+  const FLY = .5, OPEN = .17, pool = {}; let tiles = [], DUR = 3;
+  const fx = (o, v, op, out) => {   // вспышка, кольцо, кружок загрузки, галочка — по времени v от удара
+    const rq = seg(v, 0, .5), gq = seg(v, 0, .8), ok = EZ.back(seg(v, OPEN + .3, OPEN + .56));
+    o.ring.material.opacity = v >= 0 ? .9 * (1 - rq) : 0; o.ring.scale.setScalar(110 + 130 * EZ.out(rq));
+    o.gl.material.opacity = v >= 0 ? (.8 * (1 - gq) + .2 * op) * (1 - out) : 0; o.gl.scale.setScalar(200 + 190 * EZ.out(gq));
+    o.ld.material.opacity = (1 - op) * seg(v, -.12, -.02); o.ld.material.rotation = -performance.now() / 110;
+    o.ok.scale.setScalar(mx(30 * ok)); o.ok.material.opacity = ok > .01 ? 1 - out : 0;
+    const lit = .26 + .74 * op; o.fm.color.setScalar(lit); o.fm.emissiveIntensity = .5 * lit + .55 * Math.sin(Math.PI * seg(v, OPEN, OPEN + .5)); };
+  function set(ids, t0, step, dur) {
+    Object.keys(pool).forEach(k => { pool[k].H.visible = false; }); DUR = dur; tiles = [];
+    const n = ids.length, rows = n === 5 ? [3, 2] : n === 4 ? [2, 2] : [n], sc = n === 4 ? 1.14 : n === 3 ? 1.04 : 1, P = 124 * sc; let k = 0;
+    rows.forEach((c, r) => { for (let j = 0; j < c; j++, k++) { const t = pool[ids[k]] || (pool[ids[k]] = mk(ids[k])); t.k = k; t.x = (j - (c - 1) / 2) * P; t.y = ((rows.length - 1) / 2 - r) * P; t.sc = sc; t.t0 = t0 + k * step; tiles.push(t); } });
+  }
+  function draw(t, G) {
+    if (dead) return 0; let n = 0; const out = REDUCED ? 0 : EZ.in(seg(t, DUR - .25, DUR));
+    tiles.forEach(o => { const u = t - o.t0; if (u < 0) { o.H.visible = false; return; } o.H.visible = true;
+      const p = seg(u, 0, FLY), e = 1 - Math.pow(1 - p, 4), v = u - FLY, dir = o.k % 2 ? 1 : -1, hit = Math.sin(Math.PI * seg(v, 0, .22)), op = seg(v, OPEN, OPEN + .2), flip = EZ.inOut(seg(v, OPEN - .03, OPEN + .52)), idle = seg(v, .7, 1.4);
+      if (v >= 0) n++;
+      o.H.position.set(o.x + dir * 260 * (1 - e), o.y + 320 * (1 - e) + Math.sin(G * 1.4 + o.k * 1.7) * 4 * idle + 420 * out, -1600 * (1 - e) + 760 * out);
+      o.H.scale.setScalar(mx(o.sc * (1 - .1 * hit) * (1 - .4 * out)));
+      o.S.rotation.set((1 - e) * 1.5 + Math.sin(G * .8 + o.k * 2) * .14 * idle - out * 1.6, dir * (1 - e) * TAU * 2.25 + flip * TAU + Math.sin(G * .95 + o.k) * .34 * idle + out * 5 * dir, (1 - e) * .5 * dir);
+      fx(o, v, op, out); });
+    ren.render(scene, cam); return n;
+  }
+  // фон стартового экрана: карусель; раз в шаг вперёд выходит следующий значок и «открывается»
+  const N = bg ? o.ids.length : 0, STEP = 1.3; let raf = 0, last = 0, tt = 0, GG = 0;
+  if (bg) tiles = o.ids.map((id, k) => { const t = mk(id); t.k = k; t.H.visible = true; return t; });
+  function drawBg() {
+    const i = Math.floor(tt / STEP), f = tt / STEP - i, ph = (i + EZ.inOut(seg(f, 0, .5))) * TAU / N, h = (i + 1) % N, hp = i % N;
+    tiles.forEach(o => { let a = o.k / N * TAU - ph; a = Math.atan2(Math.sin(a), Math.cos(a));
+      const z01 = (Math.cos(a) + 1) / 2, near = Math.pow(Math.max(0, Math.cos(a)), 8), hero = o.k === h, v = hero ? (f - .5) * STEP : o.k === hp ? 9 : -9;
+      const op = hero ? seg(v, OPEN, OPEN + .2) : o.k === hp ? 1 - seg(f, .1, .45) : 0, flip = hero ? EZ.inOut(seg(v, OPEN - .03, OPEN + .52)) : 0;
+      o.H.position.set(Math.sin(a) * R, Math.sin(a * 2 + GG * .5) * 12 + Math.sin(GG * 1.1 + o.k) * 5 + 14 * near, Math.cos(a) * R * .85 - R * .35);
+      o.H.scale.setScalar(.36 + .16 * z01 + .4 * near - (hero ? .08 * Math.sin(Math.PI * seg(v, 0, .22)) : 0));
+      o.S.rotation.set(Math.sin(GG * .7 + o.k * 2) * .16 - .12 * near, a * .85 + flip * TAU + Math.sin(GG * .8 + o.k) * .28 * (1 - near), 0);
+      fx(o, hero ? v : -9, 0, 0);
+      const lit = .16 + .34 * z01 + .5 * Math.max(op, near * .4); o.fm.color.setScalar(lit); o.fm.emissiveIntensity = .5 * lit + (hero ? .55 * Math.sin(Math.PI * seg(v, OPEN, OPEN + .5)) : 0);
+      const ok = hero ? EZ.back(seg(v, OPEN + .3, OPEN + .56)) : o.k === hp ? 1 - seg(f, 0, .3) : 0; o.ok.scale.setScalar(mx(30 * ok)); o.ok.material.opacity = ok > .01 ? 1 : 0; });
+    ren.render(scene, cam);
+  }
+  function loop(now) { if (dead) return; if (!cv.isConnected) return api.stop(); raf = requestAnimationFrame(loop);
+    const dt = last ? Math.min(.05, (now - last) / 1000) : 0; last = now; if (document.hidden) return; tt += dt; GG += dt; drawBg(); }
+  fit(); const ro = window.ResizeObserver ? new ResizeObserver(() => { fit(); if (bg && REDUCED) drawBg(); }) : null; if (ro) ro.observe(cv);
+  const api = { set, draw, stop() {
+    if (dead) return; dead = true; cancelAnimationFrame(raf); if (ro) ro.disconnect(); cv.style.visibility = 'hidden';
+    scene.traverse(m => { if (m.geometry) m.geometry.dispose(); const ms = m.material ? (Array.isArray(m.material) ? m.material : [m.material]) : []; ms.forEach(x => { if (x.map) x.map.dispose(); x.dispose(); }); });
+    env.dispose(); try { ren.dispose(); ren.forceContextLoss(); } catch (e) { /* нет */ } } };
+  if (bg) { if (REDUCED) { tt = STEP * .97; drawBg(); } else raf = requestAnimationFrame(loop); }
+  return api;
+}
+/* сцена монтажа: go(i) собирает плитки группы, tick(dt, t) расставляет всё по времени t от начала группы */
+function introBam(el, slides, w3) {
+  const st = $('.ib-st', el), grid = $('.ib-grid', el), capEl = $('.ib-cap', el), floor = $('.ib-floor i', el);
+  let tiles = [], words = [], cur = -1, G = 0, hits = 0, dur = 3;
+  const FLY = w3 ? .5 : .2, OPEN = .17;   // влёт до удара (в 3D — с вращением, дольше); кружок загрузки до щелчка
+  function go(i) {
+    const s = slides[i]; cur = i; hits = 0; dur = s.dur;
+    const T0 = w3 ? .05 : .2, step = Math.min(.5, (s.dur - (w3 ? 1.45 : 1.05)) / Math.max(1, s.ids.length - 1)), last = T0 + step * (s.ids.length - 1) + FLY;
+    if (w3) w3.set(s.ids, T0, step, s.dur);
+    grid.className = 'ib-grid n' + s.ids.length;
+    grid.innerHTML = s.ids.map(id => { const b = BR[id];
+      return `<div class="ib-t ${b.cls || ''}" style="--bg:${b.bg};--fg:${b.fg};--hit:${b.hit}"><i class="ib-gl"></i><i class="ib-ring"></i>
+        <div class="ib-in">${b.d ? `<svg viewBox="0 0 24 24" aria-hidden="true">${b.defs || ''}<path d="${b.d}"/></svg>` : b.ic ? ic(b.ic) : `<span class="ib-tx">${b.tx}</span>`}<i class="ib-ld"></i></div>
+        <b class="ib-ok">${ic('check', 'xs')}</b></div>`; }).join('');
+    tiles = [...grid.children].map((e, k) => ({ e, k, t0: T0 + k * step, gl: e.children[0], ring: e.children[1], inn: e.children[2], lg: e.children[2].firstElementChild, ld: e.children[2].lastElementChild, ok: e.children[3] }));
+    let wt = .1, at = last + .04;
+    capEl.innerHTML = s.cap.split(' ').map(w => w === '|' ? '<br>' : `<span class="${w[0] === '*' ? 'acc' : ''}">${esc(w.replace(/\*/g, ''))}</span>`).join(' ');
+    words = [...capEl.querySelectorAll('span')].map(e => { const acc = e.classList.contains('acc'), t = acc ? at : wt; if (acc) at += .09; else wt += .08; return { e, t, acc }; });
+  }
+  function tick(dt, t) {
+    if (cur < 0) return; G += dt; if (REDUCED) { t = dur - .35; G = 0; }
+    const out = REDUCED ? 0 : EZ.in(seg(t, dur - .2, dur)); let shake = 0, n = 0;
+    if (w3) { n = w3.draw(t, G); tiles.forEach(o => { const v = t - o.t0 - FLY; if (v >= 0 && v < .16) shake = Math.max(shake, Math.sin(v * 60) * 4 * (1 - v / .16)); }); }
+    else tiles.forEach(o => { const u = t - o.t0, s = o.e.style;
+      if (u < 0) { s.opacity = 0; return; }
+      const p = seg(u, 0, FLY), far = 1 - p * p * p, v = u - FLY, hit = Math.sin(Math.PI * seg(v, 0, .2)), op = seg(v, OPEN, OPEN + .1), dir = o.k % 2 ? 1 : -1;
+      if (v >= 0) n++;
+      s.opacity = seg(u, 0, .07).toFixed(3);
+      s.transform = `translate3d(${(dir * 26 * far).toFixed(1)}px,${(-70 * far + Math.sin(G * 1.5 + o.k * 1.7) * 2.2 * seg(v, .4, 1)).toFixed(1)}px,0) rotate(${(dir * 14 * far).toFixed(1)}deg) scale(${((1 + 2.3 * far) * (1 - .1 * hit)).toFixed(3)})`;
+      s.filter = far > .02 ? `blur(${(far * 7).toFixed(1)}px)` : 'none'; s.zIndex = v < .5 ? 2 : 1;
+      const rq = seg(v, 0, .46); o.ring.style.opacity = v >= 0 ? (.9 * (1 - rq)).toFixed(3) : 0; o.ring.style.transform = `scale(${(1 + 1.25 * EZ.out(rq)).toFixed(3)})`;
+      const gq = seg(v, 0, .7); o.gl.style.opacity = v >= 0 ? (.75 * (1 - gq) + .16 * op).toFixed(3) : 0; o.gl.style.transform = `scale(${(.6 + .6 * EZ.out(gq)).toFixed(3)})`;
+      o.ld.style.opacity = (1 - op).toFixed(3); o.lg.style.transform = `scale(${(.82 + .18 * EZ.back(seg(v, OPEN, OPEN + .26))).toFixed(3)})`;
+      o.ok.style.transform = `scale(${Math.max(0, EZ.back(seg(v, OPEN + .04, OPEN + .3))).toFixed(3)})`;
+      if (v >= 0 && v < .16) shake = Math.max(shake, Math.sin(v * 60) * 5 * (1 - v / .16)); });
+    if (n > hits && !REDUCED && dt > 0) haptic('light'); hits = n;   // на каждый удар
+    words.forEach(w => { const a = EZ.out(seg(t, w.t, w.t + (w.acc ? .3 : .42))), s = w.e.style; s.opacity = a.toFixed(3);
+      s.transform = a > .998 ? 'none' : w.acc ? `scale(${(1.7 - .7 * a).toFixed(3)})` : `translateY(${((1 - a) * 22).toFixed(1)}px)`; s.filter = a > .998 ? 'none' : `blur(${((1 - a) * 7).toFixed(1)}px)`; });
+    st.style.opacity = (1 - out).toFixed(3); st.style.transform = `translate3d(0,${(shake - 34 * out).toFixed(1)}px,0) scale(${(1 - .08 * out).toFixed(3)})`;
+    if (floor) floor.style.transform = `translate3d(0,${((G * 110) % 56).toFixed(1)}px,0)`;
+  }
+  return { go, tick, stop() { tiles = []; words = []; cur = -1; if (w3) { w3.stop(); w3 = null; } } };
 }
 function introClose(fin) {   // fin — досмотрели до конца: сначала «Добро пожаловать»
   const el = $('#intro'); if (!el || !el.classList.contains('open') || IN.closing) return;
@@ -3164,27 +3550,27 @@ function introDone() {
 /* Финал (end card): 3D гаснет, крупно проявляется знак логотипа (лента протягивается, по ней пробегает блик), под ним — фирменная надпись,
    ниже, мельче, — «Добро пожаловать». Логотип — главный в кадре, текст — подпись к нему.
    Потом знак и надпись улетают каждый на своё место в шапке, интро растворяется, а главный экран собирается по элементам. */
-function introFinale(el) {
+function introFinale(el, after) {
   IN.closing = true;
-  const f = document.createElement('div'); f.className = 'in-fin';
-  f.innerHTML = `<div class="fin-bg"></div><div class="fin-c"><div class="fin-lg mk-sh"><img src="brand/mark-lime-hd.png" alt="" draggable="false"></div>
+  const f = document.createElement('div'); f.className = 'in-fin bam';
+  f.innerHTML = `<div class="fin-bg"></div><div class="fin-c"><i class="fin-ring"></i><div class="fin-lg mk-sh"><img src="brand/mark-lime-hd.png" alt="" draggable="false"></div>
     <div class="fin-wm">${brandWm(S.me.server.name)}</div>
     <h2 class="fin-t">${['Добро', 'пожаловать'].map((w, k) => `<span style="--k:${k}">${w}</span>`).join(' ')}</h2></div>`;
   el.appendChild(f); el.classList.add('fin'); void f.offsetWidth; f.classList.add('on');
-  setTimeout(() => haptic('ok'), 1000);
+  setTimeout(() => haptic('ok'), 330);   // удар
   setTimeout(() => {
     if (!el.classList.contains('open')) return;
     if (!S.stack.length) go(S.tab, true);   // свежий экран под интро: кольцо дней наполнится и цифры докрутятся уже на глазах
-    const to = $('#view .nav .brand');
+    const sth = null, to = $('#view .nav .brand');
     f.classList.add('out'); el.classList.add('fin-out');
     uiBuild(.22, to ? .6 : 0);
     const fly = (a, b) => { if (!a || !b) return;   // a уменьшается и встаёт ровно на место b
       const r1 = a.getBoundingClientRect(), r2 = b.getBoundingClientRect(), k = r2.height / r1.height;
       a.style.animation = 'none'; a.style.opacity = '1'; void a.offsetWidth; a.classList.add('fly');
       a.style.transform = `translate(${(r2.left - r1.left).toFixed(1)}px, ${(r2.top - r1.top).toFixed(1)}px) scale(${k.toFixed(3)})`; a.style.opacity = '0'; };
-    if (to) { fly($('.fin-lg', f), $('.b-ic img', to)); fly($('.fin-wm .b-wm', f), $('.b-wm', to)); }
-    setTimeout(introDone, 1050);
-  }, 3300);
+    if (to) { fly($('.fin-lg', f), $(sth ? '.hero-lg img' : '.b-ic img', to)); fly($('.fin-wm .b-wm', f), $('.b-wm', to)); }
+    setTimeout(() => { introDone(); if (after) after(); }, 1050);
+  }, 2300);
 }
 /* Интерфейс собирается по элементам — шапка, кольцо дней, строки, кнопка — один за другим (после интро).
    navAt — шапка не выезжает, а проявляется ровно там, куда прилетело название сервера. */
@@ -3192,7 +3578,7 @@ function uiBuild(t0 = 0, navAt = 0) {
   if (REDUCED) return;
   const pg = $('#view .screen .pg'); if (!pg) return;
   const all = []; let k = 0;
-  [...pg.children].forEach(x => { const nav = navAt && x.classList.contains('nav');
+  [...pg.children].forEach(x => { const nav = navAt && (x.classList.contains('nav') || x.classList.contains('st-hero'));
     x.style.setProperty('--bd', `${(nav ? navAt : t0 + Math.min(k++, 6) * .1).toFixed(2)}s`); x.classList.add(nav ? 'bi-f' : 'bi'); all.push(x); });
   const d = $('#dock'); if (d && d.childElementCount) { d.style.setProperty('--bd', `${(t0 + Math.min(k, 6) * .1 + .15).toFixed(2)}s`); d.classList.add('bi'); all.push(d); }
   setTimeout(() => all.forEach(x => x.classList.remove('bi', 'bi-f')), (t0 + 2.2) * 1000);
@@ -3207,525 +3593,6 @@ function introGestures(el) {   // свайп — листать; коротко�
     if (quick && Math.abs(dx) < 10 && Math.abs(dy) < 10) e.clientX > innerWidth * .33 ? introNext() : introGo(IN.i - 1);
   });
   el.addEventListener('pointercancel', () => { on = false; IN.paused = false; });
-}
-
-function introWorld3(cv, hud, nSt) {
-  const T = window.THREE, TAU = Math.PI * 2, rnd = (a, b) => a + Math.random() * (b - a), V = (x, y, z) => new T.Vector3(x, y, z);
-  const LIME = 0xb8f33c, RED = 0xff5c6c, FLOOR = -75;
-  const ren = new T.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
-  ren.setPixelRatio(Math.min(2, devicePixelRatio || 1)); ren.outputColorSpace = T.SRGBColorSpace; ren.toneMapping = T.ACESFilmicToneMapping; ren.toneMappingExposure = 1.15;
-  const scene = new T.Scene(); scene.background = new T.Color(0x08080a); scene.fog = new T.Fog(0x08080a, 650, 2100);
-  const cam = new T.PerspectiveCamera(44, 1, 1, 6000);
-  let W = 1, H = 1, DK = 1, G = 0;
-  const fit = () => { W = cv.clientWidth || 1; H = cv.clientHeight || 1; ren.setSize(W, H, false); cam.aspect = W / H; cam.setViewOffset(W, H, 0, -H * .05, W, H); cam.updateProjectionMatrix(); DK = Math.max(.8, Math.min(1.4, .5 / cam.aspect)); };
-  fit(); const ro = window.ResizeObserver ? new ResizeObserver(fit) : null; if (ro) ro.observe(cv);
-  // свет: мягкий общий, ключевой сверху-слева и цветной контровой
-  scene.add(new T.HemisphereLight(0xa0a8c0, 0x08080a, .6));
-  const key = new T.DirectionalLight(0xffffff, 1.5); key.position.set(-400, 700, 600); scene.add(key);
-  const rim = new T.DirectionalLight(LIME, .45); rim.position.set(500, 250, -600); scene.add(rim);
-  // пол: тёмный, ловит цветной свет серверов; поверх — тонкая сетка до горизонта
-  const floor = new T.Mesh(new T.PlaneGeometry(9000, 9000), new T.MeshStandardMaterial({ color: 0x0b0b0f, roughness: .6, metalness: .25 }));
-  floor.rotation.x = -Math.PI / 2; floor.position.y = FLOOR; scene.add(floor);
-  const grid = new T.GridHelper(9000, 90, LIME, LIME); grid.position.y = FLOOR + .5; grid.material.transparent = true; grid.material.opacity = .07; grid.material.depthWrite = false; scene.add(grid);
-
-  // ---- заготовки: свечение, надписи, скруглённые коробки, силуэты людей
-  const cnv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
-  const rr2 = (g, x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
-  const tex = c => { const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t; };
-  const glowTex = (() => { const [c, g] = cnv(128, 128), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.22, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return tex(c); })();
-  const glow = (color, size, op = 1) => { const s = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color, transparent: true, opacity: op, blending: T.AdditiveBlending, depthWrite: false })); s.scale.set(size, size, 1); s.userData.op = op; return s; };
-  const FONT = '-apple-system, "SF Pro Display", system-ui, "Segoe UI", Roboto, sans-serif';
-  const label = (txt, o) => { const [c, g] = cnv(o.w, o.h); if (o.bg) { g.fillStyle = o.bg; rr2(g, 0, 0, o.w, o.h, o.r || 0); g.fill(); }
-    g.font = `${o.weight || 800} ${o.size}px ${FONT}`; g.fillStyle = o.color; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, o.w / 2, o.h / 2 + (o.dy || 0)); return tex(c); };
-  // знак логотипа (brand/mark-lime-hd.png): текстуры с ним дорисовываются, как только картинка загрузится
-  const LOGO = new Image(); LOGO.src = 'brand/mark-lime-hd.png';
-  const withLogo = (c, draw) => { const t = tex(c), go = () => { draw(); t.needsUpdate = true; }; go(); if (!LOGO.complete || !LOGO.naturalWidth) LOGO.addEventListener('load', go, { once: true }); return t; };
-  const logoAt = (g, cx, cy, w) => { if (!LOGO.naturalWidth) return; const h = w * LOGO.naturalHeight / LOGO.naturalWidth; g.drawImage(LOGO, cx - w / 2, cy - h / 2, w, h); };
-  const rrShape = (w, h, r) => { const s = new T.Shape(), x = -w / 2, y = -h / 2; s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r); s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h); s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r); s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y); return s; };
-  const rbox = (w, h, d, r) => { const b = Math.min(r * .6, d * .3), g = new T.ExtrudeGeometry(rrShape(w - 2 * b, h - 2 * b, Math.max(1, r - b)), { depth: d - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 4, curveSegments: 8 }); g.center(); g.computeVertexNormals(); return g; };
-  const personTex = (body, screen, halo) => { const [c, g] = cnv(128, 128);
-    g.fillStyle = body; g.beginPath(); g.arc(64, 26, 17, 0, TAU); g.fill();
-    g.beginPath(); g.moveTo(31, 128); g.bezierCurveTo(31, 80, 42, 54, 64, 54); g.bezierCurveTo(86, 54, 97, 80, 97, 128); g.closePath(); g.fill();
-    const gr = g.createRadialGradient(77, 80, 0, 77, 80, 30); gr.addColorStop(0, halo); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(40, 44, 70, 70);
-    g.fillStyle = '#0b0b0e'; rr2(g, 66, 62, 23, 36, 5); g.fill(); g.fillStyle = screen; rr2(g, 69, 65, 17, 29, 3); g.fill(); return tex(c); };
-  const PT = { grey: personTex('#5a5a68', 'rgba(210,220,255,.9)', 'rgba(210,220,255,.35)'), lime: personTex('#b8f33c', '#ffffff', 'rgba(255,255,255,.55)') };
-  const darkMat = () => new T.MeshStandardMaterial({ color: 0x16161b, roughness: .38, metalness: .55 });
-  const basic = (color, op = 1, add = false) => new T.MeshBasicMaterial({ color, transparent: op < 1 || add, opacity: op, blending: add ? T.AdditiveBlending : T.NormalBlending, depthWrite: !add });
-  const fade = (o, a) => o.traverse(m => { if (m.material) { const ms = Array.isArray(m.material) ? m.material : [m.material]; ms.forEach(x => { if (x.userData.op == null) x.userData.op = x.opacity; x.transparent = true; x.opacity = x.userData.op * a; }); } m.visible = a > .003; });
-
-  {
-    const ND = 1400, dp = new Float32Array(ND * 3);
-    const RT = [[0, 0, 300], [620, 0, -460], [1180, 0, -1220], [520, 0, -2080]];
-    for (let k = 0; k < ND; k++) { const i = k % 3, u = Math.random(), a = RT[i], b = RT[i + 1]; dp[k * 3] = a[0] + (b[0] - a[0]) * u + rnd(-420, 420); dp[k * 3 + 1] = rnd(-50, 480); dp[k * 3 + 2] = a[2] + (b[2] - a[2]) * u + rnd(-420, 420); }
-    const dg = new T.BufferGeometry(); dg.setAttribute('position', new T.BufferAttribute(dp, 3));
-    scene.add(new T.Points(dg, new T.PointsMaterial({ map: glowTex, color: 0xd8f7a0, size: 5, sizeAttenuation: true, transparent: true, opacity: .55, blending: T.AdditiveBlending, depthWrite: false })));
-  }
-  // ---- подписи поверх мира
-  const huds = [];
-  const he = (st, cls, html) => { const e = document.createElement('div'); e.className = 'in-h ' + cls; e.innerHTML = html; hud.appendChild(e); const h = { e, st, o: -1 }; huds.push(h); return h; };
-  const tmp = new T.Vector3();
-  const place = (h, p, a, dy = 0) => {   // dy — сдвиг по экрану (px) от точки в мире
-    a *= ST[h.st] ? ST[h.st].f : 0;
-    if (!p || a < .01) { if (h.o !== 0) { h.e.style.opacity = 0; h.o = 0; } return; }
-    tmp.copy(p).project(cam); if (tmp.z > 1 || tmp.z < -1) { if (h.o !== 0) { h.e.style.opacity = 0; h.o = 0; } return; }
-    const s = Math.max(.78, Math.min(1.12, 600 / cam.position.distanceTo(p))), x = (tmp.x + 1) / 2 * W, y = Math.max(118, (1 - tmp.y) / 2 * H + dy * s);
-    h.e.style.opacity = a.toFixed(3); h.o = a; h.e.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) translate(-50%,-50%) scale(${s.toFixed(3)})`; };
-  const fixed = (h, x, y, a) => { a *= ST[h.st] ? ST[h.st].f : 0; h.e.style.opacity = a.toFixed(3); h.o = a; h.e.style.transform = `translate3d(${x}px,${y}px,0) translate(-50%,-50%)`; };
-  // ---- титры, как в моушн-графике: сначала фраза (слово за словом), следом — то, о чём она.
-  // Каждая фраза держится столько, чтобы её успели прочесть. *слово* — лаймом (наше), !слово! — красным (чужое),
-  // | — новая строка, @12.5 — следующие слова с этой секунды.
-  const caps = [];
-  const cap = (st, txt, t0, t1, o = {}) => {
-    const e = document.createElement('div'); e.className = 'in-cap' + (o.cls ? ' ' + o.cls : ''); const at = []; let c0 = t0;
-    e.innerHTML = txt.split(' ').map(w => { if (w === '|') return '<br>'; if (w[0] === '@') { c0 = +w.slice(1); return ''; }
-      at.push(c0); c0 += .1; return `<span class="${w.includes('*') ? 'acc' : w.includes('!') && w.length > 2 ? 'neg' : ''}">${esc(w.replace(/^[*!]|[*!]$/g, '').replace(/\*/g, ''))}</span>`; }).join(' ');
-    hud.appendChild(e); const c = { e, st, t0, t1, off: o.off || 0, o: -1, ws: [...e.querySelectorAll('span')].map((s, k) => ({ s, t: at[k], a: -1 })) }; caps.push(c); return c; };
-  const capTick = c => {
-    const S_ = ST[c.st], t = S_ ? S_.t - c.off : 0, f = S_ ? S_.f : 0, out = c.t1 ? seg(t, c.t1, c.t1 + .5) : 0;
-    if (f < .01 || t < c.t0 - .05 || out >= 1) { if (c.o) { c.e.style.opacity = 0; c.o = 0; } return; }
-    c.o = 1; c.e.style.opacity = (f * (1 - out)).toFixed(3); c.e.style.transform = `translate(-50%, ${(-18 * EZ.in(out)).toFixed(1)}px)`;
-    c.ws.forEach(w => { const a = EZ.out(seg(t, w.t, w.t + .55)); if (Math.abs(a - w.a) < .002) return; w.a = a;
-      w.s.style.opacity = a.toFixed(3); w.s.style.transform = a > .998 ? 'none' : `translateY(${((1 - a) * 24).toFixed(1)}px)`;
-      w.s.style.filter = a > .998 ? 'none' : `blur(${((1 - a) * 8).toFixed(1)}px)`; }); };
-  // «тук»: человек опускается на пол с лёгким отскоком; до своей секунды его нет (null)
-  const drop = (t, t0) => { if (t < t0) return null; const u = seg(t, t0, t0 + .3), b = seg(t, t0 + .3, t0 + .62); return 55 * (1 - u) * (1 - u) + 6 * Math.sin(Math.PI * b) * (1 - b); };
-  // лёгкая вибрация на каждое «тук» — только когда сцена идёт вперёд своим ходом
-  const tap = (o, n) => { if (n > o.n && o.n >= 0 && n - o.n < 3) haptic('light'); o.n = n; };
-
-  // ---- станции: где стоит каждая сцена
-  const A = V(0, 0, 0), B = V(620, 0, -760), S2 = V(1180, 0, -1520), S3 = V(520, 0, -2380);
-  const ST = [{ t: 0, f: 1 }, { t: 0, f: 0 }, { t: 0, f: 0 }].slice(0, Math.max(1, nSt));
-
-  // ===== сцена 1: стартовый кадр «Спасибо, что выбрали лучший VPN» → общий план — «Чужой VPN и наш» стоят рядом → камера подлетает к чужому → люди по одному, потом толпа
-  //   → «отсюда тормоза» → «А у нас —» камера улетает к нашему → «закрытый клуб»: свои встают ровным кругом, у каждого свой канал к серверу
-  //   → «скорость всегда хорошая». Своих не горстка (выглядело бы «никто не покупает»), а живой клуб без толпы
-  const server = (pos, color, text, txtColor, logo) => {   // logo — наш: на лицевой стороне знак логотипа, под ним название
-    const g = new T.Group(); g.position.copy(pos); g.position.y = -12;
-    const body = new T.Mesh(rbox(112, 112, 112, 16), darkMat()); g.add(body);
-    const face = logo
-      ? new T.Mesh(new T.PlaneGeometry(96, 56.25), new T.MeshBasicMaterial({ map: (() => { const [c, x] = cnv(512, 300); return withLogo(c, () => { x.clearRect(0, 0, 512, 300); logoAt(x, 256, 100, 210);
-          x.font = `800 ${text.length > 6 ? 56 : text.length > 4 ? 72 : 120}px ${FONT}`; x.fillStyle = txtColor; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 256, 238); }); })(), transparent: true }))
-      : new T.Mesh(new T.PlaneGeometry(96, 40), new T.MeshBasicMaterial({ map: label(text, { w: 512, h: 214, size: text.length > 6 ? 60 : text.length > 4 ? 78 : 150, color: txtColor }), transparent: true }));
-    face.position.set(0, logo ? 24 : 22, 56.6); g.add(face);
-    const leds = [];
-    for (let k = 0; k < 3; k++) { const strip = new T.Mesh(new T.BoxGeometry(62, 4.5, 1.5), basic(color, .9)); strip.position.set(-10, -10 - k * 14, 56.4); g.add(strip);
-      const led = new T.Mesh(new T.SphereGeometry(3, 12, 12), basic(color)); led.position.set(34, -10 - k * 14, 56.8); g.add(led); leds.push(led); }
-    const halo = glow(color, 460, .3); halo.position.set(0, 0, -20); g.add(halo);
-    const light = new T.PointLight(color, 2.2, 650, 1.6); light.position.set(0, 30, 120); g.add(light);
-    const ring = new T.Mesh(new T.TorusGeometry(150, .9, 8, 140), basic(color, .35, true)); ring.rotation.x = Math.PI / 2; ring.position.y = FLOOR + 1.5 - g.position.y; g.add(ring);
-    scene.add(g); return { g, leds, halo, light, ring };
-  };
-  const nm = (S.me.server.name || 'VPN').replace(/_/g, ' ');
-  const sA = server(A, RED, 'ДРУГОЙ VPN', '#b9b9c6'), sB = server(B, LIME, nm.toUpperCase(), '#b8f33c', true);
-  // толпа у чужого сервера: 160 человек с телефонами плотно стоят вокруг
-  const NC = 160, crowd = [], cPos = new Float32Array(NC * 3);
-  for (let k = 0; k < NC; k++) { let a, r; do { a = rnd(0, TAU); r = rnd(92, 300); } while (Math.cos(a) > .55 && r < 150 && Math.random() < .7); crowd.push({ a, r, j: rnd(0, TAU), w: rnd(-.03, .03) }); }
-  // порядок появления: первые шестеро — по одному, ближе к зрителю и слева направо; потом толпа набегает всё быстрее
-  const near = p => (Math.cos(p.a) * -.315 + Math.sin(p.a) * .949) * p.r, sx = p => (Math.cos(p.a) * .949 + Math.sin(p.a) * .315) * p.r;
-  const front = crowd.filter(p => near(p) > 60 && p.r < 230).sort((p, q) => p.a - q.a);
-  const pick = front.length > 6 ? [0, 1, 2, 3, 4, 5].map(k => front[Math.floor((k + .5) / 6 * front.length)]) : front.slice();
-  pick.sort((p, q) => sx(p) - sx(q));
-  const seq = [...pick, ...crowd.filter(p => !pick.includes(p)).sort(() => Math.random() - .5)], n0 = pick.length;
-  const TK = [5.1, 5.5, 5.84, 6.12, 6.36, 6.56];
-  seq.forEach((p, k) => { p.t = k < n0 ? TK[k] : 6.75 + 1.9 * Math.pow((k - n0) / Math.max(1, seq.length - n0), .6); });
-  const cGeo = new T.BufferGeometry(); cGeo.setAttribute('position', new T.BufferAttribute(cPos, 3));
-  const cMat = new T.PointsMaterial({ map: PT.grey, size: 46, sizeAttenuation: true, transparent: true, alphaTest: .35 });
-  const crowdPts = new T.Points(cGeo, cMat); crowdPts.frustumCulled = false; scene.add(crowdPts);
-  // свои у нашего сервера: «закрытый клуб» — шестнадцать человек ровным кругом, у каждого свой светящийся канал к серверу,
-  // по нему бегут данные. Не толпа и не пустота: видно, что людей много, но каждому просторно и быстро
-  const NO = 16, oPos = new Float32Array(NO * 3), oGeo = new T.BufferGeometry(); oGeo.setAttribute('position', new T.BufferAttribute(oPos, 3));
-  const ownPts = new T.Points(oGeo, new T.PointsMaterial({ map: PT.lime, size: 48, sizeAttenuation: true, transparent: true, alphaTest: .35 })); ownPts.frustumCulled = false; scene.add(ownPts);
-  const ownGlow = Array.from({ length: NO }, () => { const s = glow(LIME, 60, .45); scene.add(s); return s; });
-  const lnGeo = new T.CylinderGeometry(.9, .9, 1, 6), UPV = V(0, 1, 0), vA = V(0, 0, 0), vB = V(0, 0, 0), vD = V(0, 0, 0);
-  const ownLn = Array.from({ length: NO }, () => { const m = new T.Mesh(lnGeo, basic(LIME, 0, true)); m.visible = false; scene.add(m); return m; });
-  const ownPk = Array.from({ length: NO }, () => { const g = glow(LIME, 15, 0); scene.add(g); return g; });
-  // данные: у чужого — редкие медленные, у нашего — плотный быстрый поток вверх
-  const beam = (color, len, op) => { const m = new T.Mesh(new T.CylinderGeometry(1.1, 1.1, len, 6), basic(color, op, true)); scene.add(m); return m; };
-  const beamsA = Array.from({ length: 5 }, () => ({ m: beam(0xa0a0b0, 26, .5), x: rnd(-30, 30), z: rnd(-30, 30), o: Math.random() }));
-  const beamsB = Array.from({ length: 22 }, () => ({ m: beam(LIME, 120, .85), x: rnd(-34, 34), z: rnd(-34, 34), o: Math.random() }));
-  // спидометры: у каждого сервера свой и стоит рядом с ним. У чужого стрелка внизу и дрожит, у нашего — до упора
-  const GSVG = '<svg viewBox="0 0 120 70"><path class="g-bg" d="M12 62a48 48 0 0 1 96 0"/><path class="g-fg" d="M12 62a48 48 0 0 1 96 0" pathLength="100"/><line class="g-nd" x1="60" y1="62" x2="60" y2="24"/><circle cx="60" cy="62" r="5"/></svg><span>скорость</span>';
-  const H1 = { ga: he(0, 'gauge', GSVG), gb: he(0, 'gauge ok', GSVG) };
-  H1.a = he(0, 'chip neg', 'Чужой VPN'); H1.b = he(0, 'chip acc', 'Наш VPN');
-  const PA = V(A.x, 112, A.z), PB = V(B.x, 112, B.z);
-  const gauge = h => ({ n: h.e.querySelector('.g-nd'), f: h.e.querySelector('.g-fg'), set(an) { this.n.setAttribute('transform', `rotate(${an.toFixed(1)} 60 62)`); this.f.style.strokeDasharray = `${Math.max(0, (an + 90) / 180 * 100).toFixed(1)} 100`; } });
-  const gA = gauge(H1.ga), gB = gauge(H1.gb), tp1 = { n: -1 }, tp2 = { n: -1 };
-  // точка спидометра в мире: там, где при съёмке «своего» сервера низ экрана (≈79% высоты) касается пола
-  const vcam = new T.PerspectiveCamera(44, 1, 1, 6000), rc = new T.Raycaster(), gPl = new T.Plane(V(0, 1, 0), -(FLOOR + 34));
-  const gAnchor = r => { vcam.copy(cam); vcam.fov = 44; vcam.updateProjectionMatrix(); vcam.position.copy(r.p); vcam.up.set(0, 1, 0); vcam.lookAt(r.l); vcam.updateMatrixWorld(true);
-    rc.setFromCamera({ x: 0, y: 1 - 2 * .79 }, vcam); return rc.ray.intersectPlane(gPl, V(0, 0, 0)) || r.l.clone(); };
-  let gK = 0, GA = null, GB = null, nShown = '';
-  // стартовый кадр: спасибо и обещание — потом уже сами серверы
-  const O1 = 4.8;
-  // логотип — герой кадра: сначала только он (знак, следом фирменная надпись), подписи — под ним и мельче
-  cap(0, 'Спасибо, что выбрали | *лучший* *VPN*', 1.0, 2.75, { cls: 'lo' });
-  cap(0, 'А вот почему мы *лучше*', 3.0, 4.7, { cls: 'lo' });
-  const hLogo = he(0, 'logo', '<div class="lg-mk mk-sh"><img src="brand/mark-lime-hd.png" alt=""></div><img class="lg-wm" src="brand/wordmark.png" alt="">'),
-    hMk = hLogo.e.firstChild, hWm = hLogo.e.lastChild;
-  const cap0 = (txt, a, b) => cap(0, txt, a, b, { off: O1 });
-  cap0('!Чужой! VPN и *наш*', .4, 3.0);
-  // число в титре считает людей по мере того, как они появляются, — до «100+»
-  const c2 = cap0('Один сервер делят | !100+! !человек!', 5.5, 9.25), nB = c2.ws[3].s, nW = c2.ws[4].s;
-  cap0('Отсюда — !тормоза!', 9.55, 11.65);
-  cap0('А у нас — | @14.2 *закрытый* *клуб*', 11.85, 16.6);
-  cap0('Скорость — | *всегда* *хорошая*', 16.95, 0);
-  function st1(t) {
-    { const a = EZ.out(seg(t, .05, .95)) * (1 - seg(t, 4.45, 4.95)) * ST[0].f, e = hLogo.e;   // знак проявляется из размытия, следом надпись, по ленте пробегает блик; уходит вместе с подписями
-      if (Math.abs(a - hLogo.o) > .002) { hLogo.o = a; e.style.opacity = a.toFixed(3); e.style.filter = a > .998 ? 'none' : `blur(${((1 - a) * 12).toFixed(1)}px)`; }
-      const w = EZ.out(seg(t, .55, 1.25)); hWm.style.opacity = w.toFixed(3); hWm.style.transform = w > .998 ? 'none' : `translateY(${((1 - w) * 10).toFixed(1)}px) scaleX(${(1 + (1 - w) * .18).toFixed(3)})`;
-      hMk.classList.toggle('shine', t > .9 && t < 4.5);
-      e.style.transform = `translate3d(${(W / 2).toFixed(1)}px,${(H * .36).toFixed(1)}px,0) translate(-50%,-50%) scale(${(.88 + .12 * a + .012 * Math.sin(G * 1.3)).toFixed(4)})`; }
-    t -= O1;   // до нуля — стартовый кадр: серверов ещё нет, только пол и пыль
-    const wide = 1 - seg(t, 3.0, 4.0), fly = EZ.inOut(seg(t, 12.1, 14.1)), arrive = Math.max(seg(t, 13.5, 14.3), wide), slow = t > 9.55, wideEnd = seg(t, 18.6, 20.0);
-    // на общем плане туман реже, чтобы был виден и дальний (наш) сервер
-    const far = Math.max(1 - seg(t, 3.0, 4.8), wideEnd) * ST[0].f; scene.fog.near = 650 + 450 * far; scene.fog.far = 2100 + 1400 * far;
-    const pA = .5 + .5 * Math.sin(G * 1.6);
-    // оба сервера вырастают из пола в самом начале: сначала чужой, следом наш
-    const up = seg(t, .1, .9), upB = seg(t, .35, 1.15);
-    sA.g.scale.setScalar(Math.max(.001, EZ.back(up))); sA.g.position.y = -12 - (1 - EZ.out(up)) * 30;
-    sB.g.scale.setScalar(Math.max(.001, EZ.back(upB))); sB.g.position.y = -12 - (1 - EZ.out(upB)) * 30;
-    place(H1.a, PA, Math.max(seg(t, .9, 1.3) * (1 - seg(t, 3.0, 3.4)), seg(t, 19.7, 20.2))); place(H1.b, PB, Math.max(seg(t, 1.2, 1.6) * (1 - seg(t, 3.0, 3.4)), seg(t, 19.9, 20.4)));
-    sA.halo.material.opacity = (.22 + .12 * pA) * up; sA.light.intensity = (1.7 + .6 * pA) * up;
-    // «тормоза»: средний огонёк сбивается и мигает неровно
-    sA.leds.forEach((l, k) => l.material.opacity = k === 1 ? (slow ? (Math.sin(G * 23) + Math.sin(G * 7.3) > .4 ? 1 : .12) : .35 + .65 * pA) : .4);
-    sB.halo.material.opacity = (.24 + .1 * Math.sin(G * 3.2)) * (.35 + .65 * arrive); sB.light.intensity = (1.2 + 1.6 * arrive) * upB;
-    sB.leds.forEach((l, k) => l.material.opacity = .45 + .55 * (.5 + .5 * Math.sin(G * 9 + k * 2.1)));
-    sA.g.rotation.y = -.25 + Math.sin(G * .3) * .05; sB.g.rotation.y = -.12 + Math.sin(G * .4) * .1;
-    // люди: каждый «опускается» в свою секунду, потом переминается
-    let n = 0;
-    seq.forEach((p, k) => { const d = drop(t, p.t); if (d === null) { cPos[k * 3 + 1] = -9999; return; } n++;
-      const a = p.a + G * p.w, r = p.r + Math.sin(G * 1.3 + p.j) * 3;
-      cPos[k * 3] = A.x + Math.cos(a) * r; cPos[k * 3 + 1] = FLOOR + 23 + Math.abs(Math.sin(G * 2.2 + p.j)) * 2.5 * seg(t, p.t + .6, p.t + 1.2) + d; cPos[k * 3 + 2] = A.z + Math.sin(a) * r; });
-    cGeo.attributes.position.needsUpdate = true;
-    if (ST[0].f > .5) tap(tp1, Math.min(n, n0));
-    const nv = n >= 100 ? '100+' : String(Math.max(1, n)); if (nv !== nShown) { nB.textContent = nv; nW.textContent = plural(n >= 100 ? 100 : Math.max(1, n), 'человек', 'человека', 'человек'); nShown = nv; }
-    // свои: на словах «закрытый клуб» встают по кругу один за другим (круг замыкается), следом от каждого загорается канал к серверу
-    let m = 0;
-    for (let k = 0; k < NO; k++) { const t0 = 14.2 + k * .085, d = drop(t, t0), ln = ownLn[k], pk = ownPk[k];
-      if (d === null) { oPos[k * 3 + 1] = -9999; ownGlow[k].material.opacity = 0; ln.visible = false; pk.material.opacity = 0; continue; } m++;
-      const a = k / NO * TAU + .5 + G * .05, r = 144 + Math.sin(G + k) * 3;
-      oPos[k * 3] = B.x + Math.cos(a) * r; oPos[k * 3 + 1] = FLOOR + 24 + d; oPos[k * 3 + 2] = B.z + Math.sin(a) * r;
-      ownGlow[k].position.set(oPos[k * 3] + 6, FLOOR + 22 + d, oPos[k * 3 + 2]); ownGlow[k].material.opacity = .45 * (.6 + .4 * Math.sin(G * 2 + k)) * seg(t, t0 + .25, t0 + .6);
-      const on = EZ.out(seg(t, t0 + .4, t0 + 1.0));   // канал: от телефона человека к серверу (конец прячется в корпусе)
-      vA.set(oPos[k * 3], FLOOR + 36, oPos[k * 3 + 2]); vB.set(B.x, -16, B.z); vD.subVectors(vB, vA); const len = vD.length();
-      ln.visible = on > .01; ln.position.copy(vA).addScaledVector(vD, .5 * on); ln.scale.set(1, Math.max(.001, len * on), 1);
-      ln.quaternion.setFromUnitVectors(UPV, vD.normalize()); ln.material.opacity = .42 * on * (.75 + .25 * Math.sin(G * 3 + k));
-      const u = (G * 1.5 + k * .37) % 1; pk.position.lerpVectors(vA, vB, u); pk.material.opacity = .9 * on * Math.sin(u * Math.PI); }
-    oGeo.attributes.position.needsUpdate = true;
-    if (ST[0].f > .5) tap(tp2, Math.min(m, 5));
-    beamsA.forEach(b => { const u = (G * .12 + b.o) % 1; b.m.position.set(A.x + b.x, 50 + u * 420, A.z + b.z); b.m.material.opacity = .5 * Math.sin(u * Math.PI) * up; });
-    beamsB.forEach(b => { const u = (G * .9 + b.o) % 1; b.m.position.set(B.x + b.x, 60 + u * 900, B.z + b.z); b.m.material.opacity = .85 * Math.sin(u * Math.PI) * (.3 + .7 * arrive) * upB; });
-    // спидометры стоят у своих серверов: камера улетает — чужой остаётся на месте со своей слабой скоростью
-    const gk = W * 10000 + H; if (gk !== gK) { gK = gk; GA = gAnchor(rigA(7.1)); GB = gAnchor(rigB(3.0)); }
-    // в конце, на общем плане, оба спидометра перебираются наверх — над табличками «Чужой VPN» и «Наш VPN»
-    const ge = EZ.inOut(seg(t, 18.6, 20.4)), gpA = ge > 0 ? GA.clone().lerp(PA, ge) : GA, gpB = ge > 0 ? GB.clone().lerp(PB, ge) : GB;
-    place(H1.ga, gpA, seg(t, 9.6, 10.1), -78 * ge); place(H1.gb, gpB, seg(t, 16.95, 17.35), -78 * ge);
-    gA.set(-64 + Math.sin(G * 4.5) * 5 + (slow ? Math.sin(G * 17) * 3 : 0));
-    gB.set(-88 + (58 + Math.sin(G * 2.2) * 3 + Math.sin(G * 19) * 1.6 + 88) * EZ.back(seg(t, 17.05, 17.75)));   // наш: сразу до упора и «гудит» у верха
-    return fly;
-  }
-
-  // ===== сцена 2: раздельное туннелирование — вопрос → «решение — специальный файл» (ложится в телефон) → «делит трафик» → «банки напрямую» → «остальное через VPN» → «выключать не нужно»
-  //   → «российские сайты не видят наш сервер» (их «взгляды» гаснут о купол) → «его не блокируют, и он не глючит»
-  //   APK: вместо файла к телефону летит значок нашего приложения — раздельное туннелирование уже внутри, мимо VPN идут
-  //   российские приложения целиком («российские приложения не видят наш сервер»); на экране телефона — знак логотипа
-  const apScr = () => { const [c, g] = cnv(200, 384); return withLogo(c, () => { g.clearRect(0, 0, 200, 384);
-    const gr = g.createLinearGradient(0, 0, 0, 384); gr.addColorStop(0, '#16200a'); gr.addColorStop(1, '#0b0f06'); g.fillStyle = gr; rr2(g, 0, 0, 200, 384, 26); g.fill();
-    logoAt(g, 100, 186, 132); g.font = `800 34px ${FONT}`; g.fillStyle = '#b8f33c'; g.textAlign = 'center'; g.fillText('VPN', 100, 300); }); };
-  const appIconTex = () => { const [c, g] = cnv(256, 256); return withLogo(c, () => { g.clearRect(0, 0, 256, 256);
-    g.fillStyle = '#121217'; rr2(g, 8, 8, 240, 240, 60); g.fill(); g.strokeStyle = 'rgba(184, 243, 60, .45)'; g.lineWidth = 4; rr2(g, 10, 10, 236, 236, 58); g.stroke();
-    logoAt(g, 128, 128, 178); }); };
-  const phone = new T.Group(); phone.position.set(S2.x, FLOOR + 58, S2.z); phone.rotation.set(-.08, -.32, 0); scene.add(phone);
-  phone.add(new T.Mesh(rbox(50, 96, 8, 10), darkMat()));
-  const scr = APP ? apScr() : (() => { const [c, g] = cnv(200, 384); const gr = g.createLinearGradient(0, 0, 0, 384); gr.addColorStop(0, '#16200a'); gr.addColorStop(1, '#0b0f06'); g.fillStyle = gr; rr2(g, 0, 0, 200, 384, 26); g.fill();
-    g.strokeStyle = '#b8f33c'; g.lineWidth = 9; g.lineJoin = 'round'; g.beginPath(); g.moveTo(100, 120); g.lineTo(62, 136); g.lineTo(62, 176); g.quadraticCurveTo(62, 222, 100, 242); g.quadraticCurveTo(138, 222, 138, 176); g.lineTo(138, 136); g.closePath(); g.stroke();
-    g.font = `800 34px ${FONT}`; g.fillStyle = '#b8f33c'; g.textAlign = 'center'; g.fillText('VPN', 100, 300); return tex(c); })();
-  const screen = new T.Mesh(new T.PlaneGeometry(42, 80), new T.MeshBasicMaterial({ map: scr, transparent: true })); screen.position.z = 4.3; phone.add(screen);
-  const phGlow = glow(LIME, 200, .25); phGlow.position.set(S2.x, FLOOR + 60, S2.z + 10); scene.add(phGlow);
-  const top = V(S2.x, FLOOR + 108, S2.z);
-  const GLOBE = V(S2.x - 95, 150, S2.z - 175), CARDS = V(S2.x + 78, 96, S2.z + 20);
-  const curL = new T.CatmullRomCurve3([top, V(top.x, top.y + 40, top.z), V(S2.x - 30, 70, S2.z - 40), V(S2.x - 85, 125, S2.z - 125), GLOBE], false, 'centripetal');
-  const curD = new T.CatmullRomCurve3([top, V(top.x, top.y + 40, top.z), V(S2.x + 34, 70, S2.z + 10), V(CARDS.x - 42, CARDS.y, CARDS.z)], false, 'centripetal');
-  const TS = 140, RS = 18;
-  const tube = (cur, r, color, op, add) => { const m = new T.Mesh(new T.TubeGeometry(cur, TS, r, RS, false), basic(color, op, add)); scene.add(m); return m; };
-  const tL = [tube(curL, 6.5, LIME, .16, true), tube(curL, 1.6, LIME, .95)], tD = [tube(curD, 5, 0xffffff, .05, true), tube(curD, 1.2, 0xffffff, .6)];
-  // кольца туннеля — как светящиеся арки, по ним пробегает свет
-  const rings = Array.from({ length: 6 }, (_, k) => { const u = .3 + k * .11, m = new T.Mesh(new T.TorusGeometry(11, .7, 8, 40), basic(LIME, .5, true));
-    m.position.copy(curL.getPointAt(u)); m.lookAt(curL.getPointAt(Math.min(1, u + .01))); scene.add(m); return { m, u }; });
-  const globe = new T.Group(); globe.position.copy(GLOBE); scene.add(globe);
-  globe.add(new T.Mesh(new T.SphereGeometry(30, 32, 32), new T.MeshStandardMaterial({ color: 0x10140a, roughness: .5, metalness: .3, emissive: 0x1a2408 })));
-  globe.add(new T.Mesh(new T.IcosahedronGeometry(36, 1), new T.MeshBasicMaterial({ color: LIME, wireframe: true, transparent: true, opacity: .45 })));
-  const gHalo = glow(LIME, 210, .35); globe.add(gHalo);
-  const cards = ['Wildberries', 'Ozon', 'Банки', 'Госуслуги'].map((txt, k) => { const g = new T.Group();
-    g.add(new T.Mesh(rbox(72, 23, 3, 8), new T.MeshStandardMaterial({ color: 0x1d1d23, roughness: .5, metalness: .2 })));
-    const f = new T.Mesh(new T.PlaneGeometry(68, 19.5), new T.MeshBasicMaterial({ map: label(txt, { w: 512, h: 140, size: 64, weight: 700, color: '#f4f4f5' }), transparent: true })); f.position.z = 1.7; g.add(f);
-    g.position.set(CARDS.x, CARDS.y + 42 - k * 28, CARDS.z + k * 4); scene.add(g); return g; });
-  // путь через VPN: то, что в России заблокировано, — лаймовые карточки столбиком под глобусом (зеркально карточкам «напрямую»)
-  const vcards = ['YouTube', 'Instagram', 'WhatsApp', 'Discord'].map(txt => { const g = new T.Group();
-    g.add(new T.Mesh(rbox(72, 23, 3, 8), new T.MeshStandardMaterial({ color: LIME, emissive: LIME, emissiveIntensity: .45, roughness: .4 })));
-    const f = new T.Mesh(new T.PlaneGeometry(68, 19.5), new T.MeshBasicMaterial({ map: label(txt, { w: 512, h: 140, size: 62, weight: 800, color: '#0c1400' }), transparent: true })); f.position.z = 1.7; g.add(f);
-    g.scale.setScalar(.001); scene.add(g); return g; });
-  const pkt = (color, gs) => { const g = new T.Group(); g.add(new T.Mesh(new T.SphereGeometry(2.4, 12, 12), basic(0xffffff))); g.add(glow(color, gs, .9));
-    const trail = Array.from({ length: 6 }, (_, j) => { const s = glow(color, gs * .6 - j * 1.6, .5 - j * .07); scene.add(s); return s; }); scene.add(g); return { g, trail }; };
-  const pkL = Array.from({ length: 6 }, () => pkt(LIME, 26)), pkD = Array.from({ length: 4 }, () => pkt(0xffffff, 16));
-  // специальный файл (список сайтов): в этой версии раздельное туннелирование работает только с ним — без файла Amnezia так не умеет.
-  // Лист со сгибом, строки с точками двух цветов — лаймовые (через VPN) и тёмные (напрямую)
-  const docTex = APP ? appIconTex() : (() => { const [c, g] = cnv(256, 320);
-    g.fillStyle = '#eef3e3'; g.beginPath(); g.moveTo(40, 10); g.lineTo(176, 10); g.lineTo(246, 80); g.lineTo(246, 280); g.quadraticCurveTo(246, 310, 216, 310);
-    g.lineTo(40, 310); g.quadraticCurveTo(10, 310, 10, 280); g.lineTo(10, 40); g.quadraticCurveTo(10, 10, 40, 10); g.closePath(); g.fill();
-    g.fillStyle = '#b8f33c'; g.beginPath(); g.moveTo(176, 10); g.lineTo(176, 62); g.quadraticCurveTo(176, 80, 194, 80); g.lineTo(246, 80); g.closePath(); g.fill();
-    [[1, 118], [0, 92], [1, 132], [0, 104], [1, 84]].forEach(([v, w], k) => { const y = 120 + k * 36;
-      g.fillStyle = v ? '#7fc00f' : '#2a2a31'; g.beginPath(); g.arc(50, y, 10, 0, TAU); g.fill();
-      g.fillStyle = '#c5cbb8'; rr2(g, 74, y - 7, w, 14, 7); g.fill(); });
-    g.fillStyle = '#2a2a31'; rr2(g, 36, 44, 104, 22, 11); g.fill(); return tex(c); })();
-  const doc = new T.Group(); doc.visible = false; scene.add(doc);
-  doc.add(new T.Mesh(APP ? new T.PlaneGeometry(50, 50) : new T.PlaneGeometry(44, 55), new T.MeshBasicMaterial({ map: docTex, transparent: true, alphaTest: .05, side: T.DoubleSide })));
-  const docGl = glow(LIME, 150, .4); docGl.position.z = -6; doc.add(docGl);
-  const phFlash = glow(LIME, 10, 0); phFlash.position.set(S2.x, FLOOR + 62, S2.z + 8); scene.add(phFlash);
-  // наш сервер стоит на пути «через VPN». Российские сайты идут мимо него и его не видят — их «взгляды» гаснут о купол.
-  // Поэтому сервер не вычисляют и не блокируют, и он не перегружен лишним — не глючит
-  const SU = .4, SRV2 = curL.getPointAt(SU).clone(), DR = 34, NL = 9, s2 = server(SRV2, LIME, nm.toUpperCase(), '#b8f33c', true), SRVL = V(SRV2.x, SRV2.y + DR + 14, SRV2.z);
-  s2.ring.visible = false; s2.light.intensity = 0; s2.g.scale.setScalar(.001);
-  // купол — мягкий пузырь силового поля: почти прозрачный внутри, светящийся обод
-  const bubTex = (() => { const [c, g] = cnv(256, 256), gr = g.createRadialGradient(128, 128, 0, 128, 128, 128);
-    gr.addColorStop(0, 'rgba(255,255,255,.05)'); gr.addColorStop(.78, 'rgba(255,255,255,.12)'); gr.addColorStop(.92, 'rgba(255,255,255,.95)'); gr.addColorStop(.97, 'rgba(255,255,255,.25)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = gr; g.fillRect(0, 0, 256, 256); return tex(c); })();
-  const dome = new T.Sprite(new T.SpriteMaterial({ map: bubTex, color: LIME, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false }));
-  dome.position.copy(SRV2); dome.scale.set(.001, .001, 1); scene.add(dome);
-  const domeGl = glow(LIME, 150, 0); domeGl.position.copy(SRV2); scene.add(domeGl);
-  const looks = cards.map(() => ({ a: V(0, 0, 0), b: V(0, 0, 0), dots: Array.from({ length: NL }, () => { const d = glow(RED, 9, 0); d.visible = false; scene.add(d); return d; }), hit: (() => { const d = glow(RED, 10, 0); d.visible = false; scene.add(d); return d; })() }));
-  const H2 = { tg: he(1, 'tgl', 'VPN включён<i></i>'), ok: he(1, 'chip acc ic', ic('check', 'xs') + (APP ? 'Уже встроено' : 'Добавлен в AmneziaVPN')), dl: APP ? he(1, 'chip', 'раздельный туннель') : he(1, 'chip ic', ic('file', 'xs') + 'список сайтов'), srv: he(1, 'chip acc', 'Наш сервер') };   // «напрямую» и «через VPN» говорят титры
-  const TGP = V(S2.x - 6, FLOOR + 6, S2.z + 34), OKP = V(S2.x, FLOOR + 122, S2.z + 10), DOCP = V(S2.x + 4, 104, S2.z + 30), dv = V(0, 0, 0);
-  const FS2 = 3.0;   // всё, что после файла, идёт на столько позже
-  cap(1, 'С VPN не работают | !банки! и !Госуслуги?!', .3, 3.4);
-  cap(1, APP ? 'Решение — | @4.25 *уже* *встроено*' : 'Решение — | @4.25 *специальный* *файл*', 3.7, 6.4);
-  cap(1, APP ? 'Приложение делит | трафик на *два* *пути*' : 'Он делит трафик | на *два* *пути*', 3.7 + FS2, 6.45 + FS2);
-  cap(1, 'Банки, WB, Ozon — | *напрямую*', 6.75 + FS2, 9.55 + FS2);
-  cap(1, 'Всё остальное — | *через* *VPN*', 9.85 + FS2, 12.6 + FS2);
-  cap(1, 'Выключать VPN | *больше* *не* *нужно*', 12.9 + FS2, 15.8 + FS2);
-  cap(1, APP ? 'Российские приложения | *не* *видят* наш сервер' : 'Российские сайты | *не* *видят* наш сервер', 16.1 + FS2, 19.1 + FS2);
-  cap(1, 'Его *не* *блокируют*, | и он *не* *глючит*', 19.4 + FS2, 0);
-  function st2(t0) {
-    // файл: появляется над телефоном, покачивается, пока читают титр, и ложится в телефон — вспышка и «Добавлен в AmneziaVPN»
-    const dIn = EZ.back(seg(t0, 4.3, 4.85)), dFly = EZ.inOut(seg(t0, 5.5, 6.05)), fb = seg(t0, 6.05, 6.8);
-    doc.visible = dIn > .002 && t0 < 6.05;
-    if (doc.visible) {
-      phone.localToWorld(dv.set(0, 4, 8));
-      doc.position.set(DOCP.x, DOCP.y + Math.sin(G * 1.6) * 3, DOCP.z).lerp(dv, dFly); doc.position.y += Math.sin(Math.PI * dFly) * 16;
-      doc.scale.setScalar(Math.max(.001, 1.45 * dIn * (1 - .8 * dFly))); doc.lookAt(cam.position);
-      doc.rotateY(Math.sin(G * 1.3) * .22 * (1 - dFly)); doc.rotateZ((1 - dIn) * .5 + Math.sin(G * .9) * .06 * (1 - dFly)); docGl.material.opacity = .4 * (1 - .5 * dFly); }
-    phFlash.scale.setScalar(10 + 250 * EZ.out(fb)); phFlash.material.opacity = fb > 0 && fb < 1 ? .8 * (1 - fb) : 0;
-    place(H2.ok, OKP, seg(t0, 6.1, 6.45) * (1 - seg(t0, 7.1, 7.5))); place(H2.dl, DOCP, seg(t0, 4.6, 4.9) * (1 - seg(t0, 5.4, 5.6)), 96);
-    const t = t0 - FS2;
-    const app = EZ.back(seg(t0, .5, 1.2)), draw = EZ.inOut(seg(t, 4.0, 5.4)), liveD = EZ.sine(seg(t, 7.3, 7.9)), liveL = EZ.sine(seg(t, 10.3, 10.9));
-    phone.scale.setScalar(Math.max(.001, app)); phone.position.y = FLOOR + 58 + Math.sin(G * 1.1) * 2; phGlow.material.opacity = .25 * app + .35 * Math.sin(Math.PI * fb);
-    const n = Math.floor(draw * TS) * RS * 6; [...tL, ...tD].forEach(m => m.geometry.setDrawRange(0, n));
-    const ph = [0, 1, 2, 3, 4, 5].map(k => ((t - 10.3) * .23 + k / 6) % 1);
-    const sIn = EZ.back(seg(t, 16.15, 16.65)), dIn2 = seg(t, 16.5, 17.0);
-    rings.forEach((r, k) => { const ap = EZ.back(seg(t, 4.8 + k * .06, 5.2 + k * .06)) * (Math.abs(r.u - SU) < .09 ? 1 - seg(t, 16.0, 16.4) : 1); r.m.scale.setScalar(Math.max(.001, ap));
-      let b = 0; if (liveL > 0) ph.forEach(u => { b = Math.max(b, Math.exp(-Math.pow((u - r.u) / .05, 2))); }); r.m.material.opacity = (.35 + .6 * b) * Math.min(1, ap); });
-    const ga = EZ.back(seg(t, 9.95, 10.55)); globe.scale.setScalar(Math.max(.001, ga)); globe.rotation.y = G * .4; globe.rotation.x = .3; gHalo.material.opacity = .3 + .08 * Math.sin(G * 2.5);
-    // карточки появляются по одной на словах «Банки, WB, Ozon»
-    cards.forEach((c, k) => { const a = EZ.back(seg(t, 6.95 + k * .3, 7.4 + k * .3)); c.scale.setScalar(Math.max(.001, a)); c.position.y = CARDS.y + 42 - k * 28 + Math.sin(G * 1.2 + k) * 2.2; c.lookAt(cam.position.x, c.position.y, cam.position.z); });
-    // карточки «через VPN» появляются по одной на словах «через VPN»
-    vcards.forEach((c, k) => { const a = EZ.back(seg(t, 10.5 + k * .3, 10.95 + k * .3));
-      c.scale.setScalar(Math.max(.001, a * .92)); c.position.set(S2.x - 114, 94 - k * 28 + Math.sin(G * 1.2 + k + 2) * 2.2, S2.z - 150 + k * 4);
-      c.lookAt(cam.position.x, c.position.y, cam.position.z); });
-    const mv = (list, cur, off, t0, live) => list.forEach((p, k) => {
-      const u = ((t - t0) * .23 + k / list.length + off) % 1, on = live > 0 && t > t0;
-      const a = on ? live * Math.min(1, u * 10, (1 - u) * 8) : 0; fade(p.g, a);
-      if (a > 0) p.g.position.copy(cur.getPointAt(Math.max(0, u)));
-      p.trail.forEach((s, j) => { const uj = u - (j + 1) * .014; s.visible = a > 0 && uj > 0; if (s.visible) { s.position.copy(cur.getPointAt(uj)); s.material.opacity = a * (.45 - j * .065); } }); });
-    mv(pkL, curL, 0, 10.3, liveL); mv(pkD, curD, .08, 7.3, liveD);
-    place(H2.tg, TGP, seg(t0, 1.0, 1.4)); H2.tg.e.classList.toggle('on', t0 > 1.5); H2.tg.e.classList.toggle('lit', t > 12.9);   // не «glow»: так называется фон приложения (position: fixed)
-    // наш сервер: появляется на «не видят наш сервер»; Wildberries, Ozon, банки и Госуслуги «смотрят» на него — взгляды гаснут о купол
-    s2.g.scale.setScalar(Math.max(.001, .36 * sIn)); s2.g.position.set(SRV2.x, SRV2.y + Math.sin(G * 1.4) * 2, SRV2.z);
-    s2.g.rotation.y = Math.atan2(cam.position.x - SRV2.x, cam.position.z - SRV2.z) - .35;
-    s2.light.intensity = .9 * sIn; s2.halo.material.opacity = (.2 + .08 * Math.sin(G * 3)) * Math.min(1, sIn);
-    s2.leds.forEach((l, k) => l.material.opacity = .45 + .55 * (.5 + .5 * Math.sin(G * 9 + k * 2.1)));
-    let hitF = 0; const lk = t > 16.7 && t < 19.5;
-    looks.forEach((L, k) => { cards[k].localToWorld(L.a.set(-38, 0, 2)); L.b.copy(L.a).sub(SRV2).normalize().multiplyScalar(DR).add(SRV2);
-      const p = (t - 16.8 - k * .32) / 1.5, u = p - Math.floor(p), on = lk && p >= 0, grow = EZ.inOut(seg(u, 0, .42)), al = on ? 1 - seg(u, .55, .95) : 0;
-      L.dots.forEach((d, j) => { const f = (j + 1) / NL; d.visible = on && f <= grow + .001; if (d.visible) { d.position.copy(L.a).lerp(L.b, f); d.material.opacity = al * (.35 + .5 * f); } });
-      const hit = seg(u, .42, .8), hv = on && u >= .42 ? 1 - hit : 0; L.hit.visible = hv > 0;
-      if (hv > 0) { L.hit.position.copy(L.b); L.hit.scale.setScalar(10 + 46 * hit); L.hit.material.opacity = .9 * hv; hitF = Math.max(hitF, hv); } });
-    const ds = Math.max(.001, 2 * DR * EZ.back(dIn2) * (1 + .04 * hitF)); dome.scale.set(ds, ds, 1);
-    const calm = seg(t, 19.4, 20.0);   // «не блокируют»: купол ровно и уверенно светится
-    dome.material.opacity = dIn2 * (.4 + .3 * calm + (.08 + .06 * calm) * Math.sin(G * 2.4) + .5 * hitF); domeGl.material.opacity = dIn2 * (.1 + .12 * calm + .25 * hitF);
-    place(H2.srv, SRVL, seg(t, 16.6, 17.0));
-  }
-
-  // ===== сцена 3: подарок.
-  //   «Дарите друзьям 7 дней бесплатно» — коробка открывается, билетики по одному летят к друзьям и остаются у них, друзья радуются;
-  //   «Друг оплатил VPN — вам +30 дней» — коробка уходит, на её месте появляетесь вы с кольцом своих дней, от друга летят монеты, дни растут;
-  //   «4 друга платят — вам VPN бесплатно» — монеты от каждого, все связываются с вами, вместо числа дней — ∞.
-  const g3 = S.me.gift || {}, first = g3.first || 30, goal = g3.goal || 4, sub0 = S.me.sub || {};
-  const d0 = sub0.days_left > 0 && sub0.days_left < 90 ? Math.round(sub0.days_left) : 14;
-  const gift = new T.Group(); gift.position.set(S3.x, FLOOR, S3.z); scene.add(gift);
-  const boxMat = new T.MeshStandardMaterial({ color: 0x1c1c22, roughness: .5, metalness: .25 }), ribMat = new T.MeshStandardMaterial({ color: LIME, emissive: LIME, emissiveIntensity: .55, roughness: .4 });
-  const body = new T.Group(); gift.add(body);
-  const bodyM = new T.Mesh(rbox(100, 80, 100, 8), boxMat); bodyM.position.y = 40; body.add(bodyM);
-  [[0, 51.2, 0], [0, -51.2, 0], [51.2, 0, Math.PI / 2], [-51.2, 0, Math.PI / 2]].forEach(([x, z, ry]) => { const r = new T.Mesh(new T.BoxGeometry(13, 80.5, 1.6), ribMat); r.position.set(x, 40, z); r.rotation.y = ry; body.add(r); });
-  const inner = glow(LIME, 10, 0); inner.position.set(0, 84, 0); gift.add(inner);
-  const lidPivot = new T.Group(); lidPivot.position.set(0, 80, 0); gift.add(lidPivot);
-  const lid = new T.Group(); lid.position.set(0, 10, 0); lidPivot.add(lid);
-  lid.add(new T.Mesh(rbox(110, 20, 110, 8), boxMat));
-  [0, Math.PI / 2].forEach(ry => { const r = new T.Mesh(new T.BoxGeometry(13, 1.6, 111), ribMat); r.position.y = 10.4; r.rotation.y = ry; lid.add(r); });
-  [-1, 1].forEach(sx => { const loop = new T.Mesh(new T.TorusGeometry(12, 3.4, 12, 36), ribMat); loop.position.set(sx * 13, 22, 0); loop.rotation.set(0, sx * .5, sx * .55); lid.add(loop); });
-  const boxLight = new T.PointLight(LIME, 0, 520, 1.4); boxLight.position.set(0, 110, 20); gift.add(boxLight);
-  const beamGl = [glow(LIME, 10, 0), glow(LIME, 10, 0), glow(LIME, 10, 0)]; beamGl.forEach((s, k) => { s.position.set(0, 120 + k * 80, 0); gift.add(s); });
-  const NS = 46, sp = Array.from({ length: NS }, () => ({ x: rnd(-34, 34), z: rnd(-34, 34), v: rnd(40, 110), d: rnd(0, 3), w: rnd(-12, 12) })), spPos = new Float32Array(NS * 3);
-  const spGeo = new T.BufferGeometry(); spGeo.setAttribute('position', new T.BufferAttribute(spPos, 3));
-  const spPts = new T.Points(spGeo, new T.PointsMaterial({ map: glowTex, color: 0xdfff9a, size: 9, sizeAttenuation: true, transparent: true, blending: T.AdditiveBlending, depthWrite: false })); spPts.frustumCulled = false; gift.add(spPts);
-  const FA = [-.86, -.29, .29, .86], FR = FA.map(a => V(S3.x + Math.sin(a) * 150, FLOOR, S3.z + Math.cos(a) * 150));
-  const friends = FR.map(p => { const s = new T.Sprite(new T.SpriteMaterial({ map: PT.grey, transparent: true, alphaTest: .35 })); s.scale.set(50, 50, 1); s.position.set(p.x, FLOOR + 25, p.z); scene.add(s);
-    const g = glow(LIME, 90, 0); g.position.set(p.x + 6, FLOOR + 24, p.z); scene.add(g); return { s, g, lit: false }; });
-  const ticket = txt => { const g = new T.Group(); g.add(new T.Mesh(rbox(68, 34, 3, 9), new T.MeshStandardMaterial({ color: LIME, emissive: LIME, emissiveIntensity: .5, roughness: .4 })));
-    const f = new T.Mesh(new T.PlaneGeometry(64, 30), new T.MeshBasicMaterial({ map: label(txt, { w: 400, h: 200, size: 70, color: '#0c1400' }), transparent: true })); f.position.z = 1.7; g.add(f); g.visible = false; scene.add(g); return g; };
-  const tickets = FR.map(() => ticket('+7 дней'));
-  // оборот билетика: когда друг платит, билетик переворачивается — календарь, где докручиваются дни, и «оплатил»
-  const drawPaid = (p, n) => { if (p.n === n) return; p.n = n; const g = p.g; g.clearRect(0, 0, 400, 200);
-    g.fillStyle = '#0c1400'; rr2(g, 24, 40, 108, 128, 18); g.fill(); g.fillStyle = '#b8f33c'; g.fillRect(24, 76, 108, 5);
-    g.fillStyle = '#0c1400'; [52, 104].forEach(x => { rr2(g, x - 8, 22, 16, 32, 8); g.fill(); });
-    g.fillStyle = '#b8f33c'; g.font = `800 56px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(n), 78, 126);
-    g.fillStyle = '#0c1400'; g.font = `800 60px ${FONT}`; g.textAlign = 'left'; g.fillText('оплатил', 148, 106); p.tx.needsUpdate = true; };
-  const paidTk = tickets.map(tk => { const [c, g] = cnv(400, 200), tx = tex(c), p = { g, tx, n: -1 };
-    const m = new T.Mesh(new T.PlaneGeometry(64, 30), new T.MeshBasicMaterial({ map: tx, transparent: true })); m.position.z = -1.7; m.rotation.y = Math.PI; tk.add(m);
-    drawPaid(p, 7); return p; });
-  // билетик вылетает из коробки (крышка к этому времени уже отлетела назад) и садится над головой друга
-  const tkCur = FR.map(f => new T.CatmullRomCurve3([V(S3.x, 18, S3.z), V(S3.x + (f.x - S3.x) * .3, 165, S3.z + (f.z - S3.z) * .3 + 10), V(f.x, 70, f.z), V(f.x, 8, f.z)], false, 'centripetal'));
-  // вы: появляетесь на месте коробки, на невысоком пьедестале (чтобы билетики друзей вас не закрывали); над вами — кольцо ваших дней
-  const ped = new T.Group(); ped.position.set(S3.x, FLOOR, S3.z); ped.visible = false; scene.add(ped);
-  const pedM = new T.Mesh(new T.CylinderGeometry(40, 46, 36, 48), darkMat()); pedM.position.y = 18; ped.add(pedM);
-  const pedRim = new T.Mesh(new T.TorusGeometry(40, 1.4, 8, 80), basic(LIME, .9)); pedRim.rotation.x = Math.PI / 2; pedRim.position.y = 36; ped.add(pedRim);
-  const PH = 36;
-  const you = new T.Sprite(new T.SpriteMaterial({ map: PT.lime, transparent: true, alphaTest: .35 })); you.scale.set(66, 66, 1); you.visible = false; scene.add(you);
-  const youGl = glow(LIME, 150, 0), burst = glow(LIME, 10, 0); scene.add(youGl); scene.add(burst);
-  const youRing = new T.Mesh(new T.TorusGeometry(46, .9, 8, 100), basic(LIME, .5, true)); youRing.rotation.x = Math.PI / 2; youRing.position.set(S3.x, FLOOR + 1.5, S3.z); scene.add(youRing);
-  // монеты: от друга дугой к вам (первый платит один, потом — все четверо)
-  const coinTex = (() => { const [c, g] = cnv(128, 128); g.fillStyle = '#b8f33c'; g.beginPath(); g.arc(64, 64, 60, 0, TAU); g.fill();
-    g.strokeStyle = 'rgba(12,20,0,.3)'; g.lineWidth = 6; g.beginPath(); g.arc(64, 64, 47, 0, TAU); g.stroke();
-    g.font = `800 64px ${FONT}`; g.fillStyle = '#0c1400'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('₽', 64, 68); return tex(c); })();
-  const EV = [{ k: 1, t: 6.95 }, { k: 0, t: 10.6 }, { k: 1, t: 10.95 }, { k: 2, t: 11.3 }, { k: 3, t: 11.65 }], CF = .65, LC = [10.6, 10.95, 11.3, 11.65];
-  const coins = EV.flatMap(ev => [0, 1, 2].map(j => { const s = new T.Sprite(new T.SpriteMaterial({ map: coinTex, transparent: true, depthWrite: false })); s.visible = false; scene.add(s); return { s, ev, j }; }));
-  const YOU = V(S3.x, FLOOR + PH + 26, S3.z), DP = V(S3.x, 84, S3.z);
-  const links = FR.map(() => { const g = new T.BufferGeometry().setFromPoints([V(0, 0, 0), V(0, 0, 0)]); const l = new T.Line(g, new T.LineBasicMaterial({ color: LIME, transparent: true, opacity: .6 })); l.visible = false; scene.add(l); return l; });
-  const H3 = { d: he(2, 'days', `<div class="d-r"><svg viewBox="0 0 84 84"><circle class="d-bg" cx="42" cy="42" r="37"/><circle class="d-fg" cx="42" cy="42" r="37" pathLength="100"/></svg><b>${d0}</b><i class="d-plus">+${first}</i></div><span>${daysW(d0)} у вас</span>`) };
-  const dR = H3.d.e.querySelector('.d-r'), dB = H3.d.e.querySelector('b'), dS = H3.d.e.querySelector('span'), dF = H3.d.e.querySelector('.d-fg'), dP = H3.d.e.querySelector('.d-plus');
-  const T_IN = 6.6, T_ADD = 7.7, T_INF = 12.25, tp3 = { n: -1 }, tp4 = { n: -1 };
-  let dShown = '';
-  cap(2, 'Дарите друзьям | *7* *дней* *бесплатно*', .3, 5.5);
-  cap(2, `Друг оплатил VPN — | @${T_ADD} *вам* *+${first}* *${daysW(first)}*`, 6.0, 10.0);
-  cap(2, `${goal} ${plural(goal, 'друг', 'друга', 'друзей')} ${goal === 1 ? 'платит' : 'платят'} — | @${T_INF} вам VPN *бесплатно*`, 10.3, 0);
-  // прыжок радости: n подскоков по .42 с
-  const hop = (t, t0, n) => { const u = seg(t, t0, t0 + .42 * n); return u <= 0 || u >= 1 ? 0 : Math.abs(Math.sin(Math.PI * n * u)) * 16 * (1 - u * .4); };
-  function st3(t) {
-    const app = EZ.back(seg(t, .4, 1.1)), gone = EZ.in(seg(t, 5.7, 6.5));
-    gift.visible = gone < .999; gift.scale.setScalar(Math.max(.001, app * (1 - gone))); gift.position.y = FLOOR - 30 * gone; gift.rotation.y = -.2 + Math.sin(G * .35) * .06;
-    // предвкушение: коробка чуть приседает, крышка откидывается и уходит назад ДО того, как вылетят билетики
-    const sq = seg(t, 1.5, 1.9), up = seg(t, 1.9, 2.5);
-    const squash = 1 - .05 * EZ.sine(sq) * (1 - EZ.out(up)); body.scale.set(1 + (1 - squash) * .6, squash, 1 + (1 - squash) * .6);
-    const lu = EZ.out(up), aw = EZ.inOut(seg(t, 2.5, 3.2));
-    lidPivot.position.set(0, (80 * squash + 78 * lu + Math.sin(G * 1.6) * 3 * lu * (1 - aw)) * (1 - aw) + 28 * aw, -26 * lu - 92 * aw); lidPivot.rotation.set(-.42 * lu - .78 * aw, 0, .16 * lu * (1 - aw));
-    const lt = EZ.out(seg(t, 1.95, 2.9)) * (1 - gone), fl = .9 + .1 * Math.sin(G * 4);
-    boxLight.intensity = 3.2 * lt * fl; inner.scale.setScalar(10 + 230 * lt); inner.material.opacity = .55 * lt * fl;
-    beamGl.forEach((s, k) => { s.scale.setScalar(10 + (190 - k * 40) * lt); s.material.opacity = (.32 - k * .09) * lt * fl; });
-    sp.forEach((p, k) => { const e = t - 2.1 - p.d * .6; if (e < 0 || lt <= 0) { spPos[k * 3 + 1] = -999; return; } const a = (e % 3) / 3;
-      spPos[k * 3] = p.x + Math.sin(G * .8 + k) * p.w * a; spPos[k * 3 + 1] = 82 + EZ.out(a) * p.v * 2.2; spPos[k * 3 + 2] = p.z; });
-    spGeo.attributes.position.needsUpdate = true; spPts.material.opacity = lt;
-    // друзья: билетик долетел — друг загорается, подпрыгивает от радости, билетик остаётся у него над головой
-    let lit = 0;
-    friends.forEach((f, k) => {
-      const t0 = 3.3 + k * .32, u = seg(t, t0, t0 + 1.1), e = EZ.inOut(u), arr = t0 + 1.1, on = t >= arr;
-      const jump = hop(t, arr, 2) + EV.reduce((s, v) => s + (v.k === k ? hop(t, v.t - .25, 1) : 0), 0);
-      if (on) lit++;
-      if (on !== f.lit) { f.s.material.map = on ? PT.lime : PT.grey; f.s.material.needsUpdate = true; f.lit = on; }
-      const pop = EZ.back(seg(t, arr, arr + .45)), s = 50 * (on ? 1 + .1 * Math.sin(pop * Math.PI) : 1);
-      f.s.scale.set(s, s, 1); f.s.position.y = FLOOR + 25 + jump; f.g.position.y = FLOOR + 24 + jump; f.g.material.opacity = on ? .5 * Math.min(1, pop * 1.5) : 0;
-      const g = tickets[k]; g.visible = u > 0;
-      if (g.visible) {
-        const pays = EV.filter(v => v.k === k), flip = pays.length ? EZ.inOut(seg(t, pays[0].t - .15, pays[0].t + .3)) : 0;
-        if (flip > .5) drawPaid(paidTk[k], Math.round(7 + pays.reduce((s, v) => s + 30 * EZ.out(seg(t, v.t + .3, v.t + 1.1)), 0)));
-        if (u < 1) g.position.copy(tkCur[k].getPointAt(e)); else g.position.set(FR[k].x, 8 + Math.sin(G * 1.8 + k) * 2.5 + jump, FR[k].z);
-        g.scale.setScalar((.5 + .25 * EZ.out(u)) * (1 + .15 * flip)); g.lookAt(cam.position); g.rotateY(Math.PI * flip); g.rotateZ((1 - e) * .5 * (k % 2 ? 1 : -1)); fade(g, Math.min(1, u / .12)); }
-    });
-    if (ST[2].f > .5) tap(tp3, lit);
-    // вы
-    const pu = EZ.out(seg(t, 5.95, 6.45)); ped.visible = pu > 0; ped.scale.set(1, Math.max(.001, pu), 1);
-    const yd = drop(t, 6.3), ya = seg(t, 6.35, 6.9); you.visible = yd !== null;
-    if (yd !== null) you.position.set(S3.x, FLOOR + PH + 33 + yd + hop(t, T_INF, 1), S3.z);
-    youGl.position.set(S3.x + 6, FLOOR + PH + 30, S3.z); youGl.material.opacity = .5 * ya * (.8 + .2 * Math.sin(G * 2.4));
-    youRing.material.opacity = .5 * ya; youRing.scale.setScalar(.6 + .4 * EZ.out(ya));
-    // монеты: крутятся на лету
-    let paid = 0;
-    coins.forEach(c => { const f = FR[c.ev.k], t0 = c.ev.t + c.j * .09, u = seg(t, t0, t0 + CF); if (c.j === 2 && u >= 1) paid++;
-      c.s.visible = u > 0 && u < 1; if (!c.s.visible) return; const e = EZ.inOut(u);
-      c.s.position.set(f.x + (S3.x - f.x) * e, -2 + (YOU.y - -2) * e + Math.sin(Math.PI * e) * 90, f.z + (S3.z - f.z) * e);
-      c.s.scale.set(27 * (.25 + .75 * Math.abs(Math.cos(u * TAU * 1.5))), 27, 1); c.s.material.opacity = Math.min(1, u * 8, (1 - u) * 6); });
-    if (ST[2].f > .5) tap(tp4, paid);
-    // ваши дни: +30 от первого друга, ∞ — когда платят все
-    const roll = EZ.out(seg(t, T_ADD, T_ADD + .8)), inf = t >= T_INF, val = Math.round(d0 + first * roll), txt = inf ? '∞' : String(val);
-    if (txt !== dShown) { dB.textContent = txt; dB.classList.toggle('inf', inf); dS.textContent = inf ? 'безлимит' : `${daysW(val)} у вас`; dShown = txt; }
-    const base = val / (d0 + first) * 80; dF.style.strokeDasharray = `${(base + (100 - base) * EZ.out(seg(t, T_INF, T_INF + .6))).toFixed(1)} 100`;
-    const pl = EV.reduce((s, v) => s + Math.sin(Math.PI * seg(t, v.t + .2 + CF, v.t + .55 + CF)) * .1, 0) + Math.sin(Math.PI * seg(t, T_INF, T_INF + .6)) * .28;
-    dR.style.transform = `scale(${(1 + pl).toFixed(3)})`; H3.d.e.classList.toggle('inf', inf);
-    dP.style.opacity = (seg(t, T_ADD, T_ADD + .2) * (1 - seg(t, T_ADD + 1.1, T_ADD + 1.5))).toFixed(3);
-    dP.style.transform = `translate(-50%, ${(-10 - 24 * EZ.out(seg(t, T_ADD, T_ADD + 1.5))).toFixed(1)}px)`;
-    place(H3.d, DP, seg(t, T_IN, T_IN + .4));
-    const bb = seg(t, T_INF, T_INF + .9); burst.position.set(S3.x, YOU.y + 6, S3.z); burst.scale.setScalar(10 + 340 * EZ.out(bb)); burst.material.opacity = bb > 0 ? .7 * (1 - bb) + .22 : 0;
-    // каждый заплативший связывается с вами
-    links.forEach((l, k) => { const lk = EZ.inOut(seg(t, LC[k] + .2 + CF, LC[k] + .6 + CF)), f = FR[k], a = V(f.x, FLOOR + 44, f.z), b = a.clone().lerp(YOU, lk); l.geometry.setFromPoints([a, b]); l.visible = lk > 0; });
-  }
-
-  // ===== камера: у каждой сцены свой плавный облёт; между сценами — перелёт по дуге с лёгким креном
-  const orbit = (c, look, ang, dist, h) => ({ p: V(c.x + Math.sin(ang) * dist * DK, h, c.z + Math.cos(ang) * dist * DK), l: look.clone() });
-  const rigA = t => orbit(A, V(A.x, -22, A.z), -.32 + t * .012, 800 - t * 10, 150);
-  const WL = A.clone().lerp(B, .42); WL.y = -14;
-  const rigW = t => orbit(WL, WL, -.5 + t * .012, 1350, 300);   // общий план: оба сервера
-  // общий план в конце: чужой медленный, наш — на полной. Камера ниже и смотрит выше — наш сервер со спидометром
-  // встаёт в нижнюю половину кадра и не попадает под титр; на широких экранах (окно Telegram на компьютере) отходит дальше
-  const WE = A.clone().lerp(B, .35); WE.y = 80;
-  const rigW2 = t => orbit(WE, WE, -.43 + (t - 20.4) * .006, 1120 * Math.max(.8, Math.min(1.5, 1 + 2 * (cam.aspect - .5))), 160);
-  const rigB = t => orbit(B, V(B.x, -18, B.z), .3 - t * .02, 800 - Math.min(t, 7) * 8, 175);
-  const rig = (i, t) => {
-    if (i === 0) { t -= O1;
-      if (t < 3.0) return rigW(t);
-      if (t < 4.9) return between(rigW(3.0), rigA(2.4), EZ.inOut(seg(t, 3.0, 4.9)), 40, .6);
-      if (t < 12.1) return rigA(t - 2.5);
-      if (t < 14.1) return between(rigA(9.6), rigB(0), EZ.inOut(seg(t, 12.1, 14.1)), 70, 1);
-      if (t < 18.6) return rigB(t - 14.1);
-      if (t < 20.4) { const e = EZ.inOut(seg(t, 18.6, 20.4)), a = rigB(4.5), b = rigW2(20.4), c = between(a, b, e, 60, -.8); c.l = a.l.clone().lerp(b.l, e); return c; }   // взгляд переводим плавно — наш сервер не выскакивает за край
-      return rigW2(t); }
-    if (i === 1) { t = t < 6.5 ? t * 3.5 / 6.5 : t - 3.0; const ta = t < 16 ? t : 16 + (t - 16) * .3;
-      // на широких экранах (окно Telegram на компьютере) камера чуть дальше и выше по кадру — переключатель внизу не уходит в тень
-      const wk = Math.max(0, Math.min(1, (cam.aspect - .5) / .12));
-      return orbit(S2, V(S2.x - 2, 82 - 28 * wk, S2.z - 40), .2 - ta * .022, (720 - Math.min(t, 15) * 4) * (1 + .16 * wk), 165); }
-    return orbit(S3, V(S3.x, 26, S3.z), -.1 + t * .011, 880 - Math.min(t, 16) * 3, 250); };
-  const bz = (a, b, c, d, t) => { const u = 1 - t; return a.clone().multiplyScalar(u * u * u).add(b.clone().multiplyScalar(3 * u * u * t)).add(c.clone().multiplyScalar(3 * u * t * t)).add(d.clone().multiplyScalar(t * t * t)); };
-  const between = (a, b, e, lift, rollK) => {
-    const p1 = a.p.clone().lerp(b.p, .3), p2 = a.p.clone().lerp(b.p, .7); p1.y += lift; p2.y += lift * .7;
-    const p = bz(a.p, p1, p2, b.p, e), l = a.l.clone().lerp(b.l, EZ.inOut(seg(e, 0, .62)));
-    return { p, l, roll: Math.sin(Math.PI * e) * .1 * rollK * Math.sign((b.p.x - a.p.x) || 1), fov: 44 + Math.sin(Math.PI * e) * 6 }; };
-  let cur = 0, fl = null;
-  const setCam = c => { cam.position.copy(c.p); const r = c.roll || 0; cam.up.set(Math.sin(r), Math.cos(r), 0); cam.lookAt(c.l); if (cam.fov !== (c.fov || 44)) { cam.fov = c.fov || 44; cam.updateProjectionMatrix(); } };
-  const DRAW = [st1, st2, st3];
-  return {
-    go(i, first, t0) {
-      if (first || REDUCED) { cur = i; fl = null; ST.forEach((s, k) => s.f = k === i ? 1 : 0); ST[i].t = t0 || 0; setCam(rig(i, ST[i].t)); return; }
-      fl = { from: cur, to: i, t: 0, D: 2.2, a: { p: cam.position.clone(), l: rig(cur, ST[cur].t).l } }; cur = i; ST[i].t = -1.0;
-    },
-    tick(dt) {
-      G += dt; ST[cur].t += dt;
-      if (fl) {
-        fl.t += dt; const e = EZ.inOut(cl01(fl.t / fl.D)), c = between(fl.a, rig(fl.to, ST[fl.to].t), e, 130, 1.6); setCam(c);
-        ST.forEach((s, k) => s.f = k === fl.to ? seg(e, .75, 1) : k === fl.from ? 1 - seg(e, 0, .2) : 0);
-        if (fl.t >= fl.D) { fl = null; ST.forEach((s, k) => s.f = k === cur ? 1 : 0); }
-      } else setCam(rig(cur, ST[cur].t));
-      ST.forEach((s, k) => DRAW[k](s.t));
-      caps.forEach(capTick);
-      ren.render(scene, cam);
-    },
-    stop() { if (ro) ro.disconnect(); hud.innerHTML = ''; try { ren.dispose(); ren.forceContextLoss(); } catch (e) { /* нет */ } } };
 }
 
 /* ---------------- старт ---------------- */
@@ -3789,7 +3656,7 @@ function appSt() {
 }
 /* у админа внизу таб-капсула — VPN этого телефона строкой на «Сегодня» */
 function appAdmRow() { const s = appSt();
-  return `<div class="group ap-adm"><button class="row" data-act="vpn-toggle"><span class="ic ${s.cls === 'on' ? 'acc' : ''}">${ic('power')}</span><span class="tx"><b>VPN на этом телефоне</b><small><i class="dot-s ${s.cls}"></i>${s.tx}</small></span><span class="switch ${s.on ? 'on' : ''}"></span></button></div>`; }
+  return `<div class="group ap-adm"><button class="row" data-act="vpn-toggle"><span class="ic ${s.cls === 'on' ? 'acc' : ''}">${ic('power')}</span><span class="tx"><b>VPN на ${KINDS[HERE].here}</b><small><i class="dot-s ${s.cls}"></i>${s.tx}</small></span><span class="switch ${s.on ? 'on' : ''}"></span></button></div>`; }
 function appTab(tab) {
   if (!isAdm() || tab !== 'today' || !appVpnOk()) return;
   const td = $('#scr .td'); if (td) td.insertAdjacentHTML('beforebegin', appAdmRow());
@@ -3975,7 +3842,7 @@ function ntSeen(el) {
 /* Android 13+: уведомления — с разрешения. Выключены — строка с переключателем, включил — она уезжает */
 function ntPermPaint(el) {
   const w = $('.nt-perm-w', el); if (!w) return;
-  w.innerHTML = ntNative('notifState') === 'off' ? `<div class="group nt-perm"><button class="row" data-act="nt-on"><span class="ic warn">${ic('bell')}</span><span class="tx"><b>Уведомления на телефоне</b></span><span class="switch"></span></button></div>` : '';
+  w.innerHTML = ntNative('notifState') === 'off' ? `<div class="group nt-perm"><button class="row" data-act="nt-on"><span class="ic warn">${ic('bell')}</span><span class="tx"><b>Уведомления ${WIN ? 'на компьютере' : 'на телефоне'}</b></span><span class="switch"></span></button></div>` : '';
 }
 function ntPerm(st) {
   const pg = ntPage(); if (!pg) return;
@@ -4059,8 +3926,62 @@ async function appGuest() {
   S.me = appGuestMe(pub); S.app = {}; renderTabs();
   if (PREVIEW) { const s = $('#pv .pv-seg'); if (s) s.remove(); }   // «Админ/Клиент» гостю не нужен
 }
+/* Стартовый экран APK без входа: крупно наш логотип и главное — «Введите код»: шесть цифр (3 + 3) из подарка или с личной страницы.
+   Набраны все шесть — вход сам; код в буфере — подставляем. «У меня нет кода» → прежний главный экран гостя («0 дней»,
+   «Подключить VPN», «У меня есть ключ»); системное «Назад» оттуда возвращает к коду. */
+const appStartOn = () => APP && !!S.me && !!S.me.guest && !S.noCode;
+function appStart(el) {
+  const inf = appJ('info', {});
+  el.innerHTML = `<canvas class="st-bg" aria-hidden="true"></canvas>
+    <div class="st-top"><span class="st-lg mk-sh"><img src="brand/mark-lime-hd.png" alt="" draggable="false"></span>${brandWm((S.me.server && S.me.server.name) || inf.name || 'VPN')}</div>
+    <div class="st-mid"></div>
+    <label class="st-code"><b class="st-t">Введите код</b>
+      <span class="st-cells">${[0, 1, 2, 3, 4, 5].map(k => `<i style="--i:${k}"></i>${k === 2 ? '<em></em>' : ''}`).join('')}</span>
+      <input id="ap-code" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" maxlength="7" aria-label="Код входа"></label>
+    <div class="st-acts"><button class="pill st-go" data-act="ap-enter">Войти</button><button class="st-no" data-act="ap-nocode">У меня нет кода</button></div>`;
+  dock('');
+  const inp = $('#ap-code', el), box = $('.st-cells', el), goB = $('.st-go', el), cells = [...box.querySelectorAll('i')]; let sent = false;
+  const paint = () => { const d = inp.value.replace(/\D/g, '').slice(0, 6); if (inp.value !== d) inp.value = d;
+    const foc = document.activeElement === inp;
+    cells.forEach((c, k) => { const ch = d[k] || ''; if (c.textContent !== ch) { c.textContent = ch; c.classList.remove('pop'); if (ch) { void c.offsetWidth; c.classList.add('pop'); } }
+      c.classList.toggle('on', !!ch); c.classList.toggle('cur', foc && k === Math.min(d.length, 5)); });
+    goB.classList.toggle('dim', d.length < 6); return d; };
+  const send = async () => {   // шесть цифр — входим сами; кнопка «Войти» делает то же
+    if (sent) return; if (inp.value.length < 6) { inp.focus(); return; }
+    sent = true; box.classList.add('busy'); inp.blur();
+    try {
+      const d = await appLoginRaw('/app/login', { method: 'POST', body: JSON.stringify({ code: inp.value, name: inf.model || '' }) });
+      if (S.loginSim) { S.loginSim = false; if (S.meSaved) { S.me = S.meSaved; S.meSaved = null; } S.noCode = true; }   // превью: пример входа — возвращаемся в демо-аккаунт
+      else { clearTimeout(apPollT); NATIVE.setToken(d.token); await appMe(); }
+      box.classList.remove('busy'); box.classList.add('ok'); haptic('ok'); renderTabs();
+      setTimeout(() => hello(), 380);   // приветствие — и логотип улетает в шапку главного экрана
+    } catch (e) { box.classList.remove('busy'); box.classList.add('err'); fail(e); setTimeout(() => { box.classList.remove('err'); inp.value = ''; paint(); sent = false; }, 560); } };
+  el._send = send;
+  inp.addEventListener('input', () => { const n = inp.value.replace(/\D/g, '').length, d = paint(); if (n) hapticSel(); if (d.length === 6) send(); });
+  inp.addEventListener('focus', paint); inp.addEventListener('blur', paint);
+  inp.addEventListener('focus', async () => {   // код скопирован со страницы подарка — подставляем сами, вход идёт сразу
+    try { const c = ((await navigator.clipboard.readText()) || '').trim(); if (/^\d{3}\s?\d{3}$/.test(c) && !inp.value && inp.isConnected) { inp.value = c.replace(/\D/g, ''); paint(); send(); } } catch (e) { /* буфер не дали — введёт сам */ }
+  }, { once: true });
+  paint(); iwStart($('.st-bg', el));
+}
+/* фон стартового экрана — та же 3D-сцена значков, что в интро, каруселью (iconWorld 'bg'); без 3D экран просто без фона */
+function iwStop() { if (IW.w) { try { IW.w.stop(); } catch (e) { /* уже */ } } IW.w = null; IW.host = null; }
+function iwStart(cv) {
+  iwStop(); if (!cv) return; gxDrop(); IW.host = cv;
+  loadThree().then(() => { if (IW.host !== cv || !cv.isConnected || $('#intro.open')) return;
+    try { IW.w = iconWorld(cv, { mode: 'bg', ids: introSlides().reduce((a, x) => a.concat(x.ids), []) }); cv.classList.add('on'); } catch (e) { IW.w = null; } }).catch(() => {});
+}
+/* приветствие (код принят или «У меня нет кода»): удар логотипа, «Добро пожаловать», логотип улетает на своё место в шапке */
+function hello(after) {
+  iwStop(); LS.set(INTRO_KEY, '1');
+  if (REDUCED) { go('home', true); if (after) after(); return; }
+  const el = introEl(); cancelAnimationFrame(IN.raf); if (IN.w) { IN.w.stop(); IN.w = null; }
+  el.innerHTML = ''; el.classList.remove('closing', 'loading', 'w3', 'fin', 'fin-out'); el.classList.add('open'); PF.back(true);
+  introFinale(el, after);
+}
 /* подписки нет (гость или вошёл без ключа): то же кольцо — «0 дней»; «Подключить VPN» → тариф; ключ из бота — «У меня есть ключ» */
 function appHomeNew(el, top) {
+  if (appStartOn()) return appStart(el);
   const from = monthFrom(), g = '150, 150, 160';
   el.innerHTML = top + `<div class="hero" style="--glow:${g}"><span class="halo h3"></span><span class="halo h2"></span><span class="halo h1"></span>
       <div class="ring-w">${ring(0, 30, true, g)}</div></div>
@@ -4223,7 +4144,7 @@ async function appScreens() {
 }
 Object.assign(A, {
   'vpn-toggle': () => vpnToggle(),
-  'ap-out': () => sheet(`<h2>Выйти из приложения?</h2><p class="sub">VPN на этом телефоне выключится</p>
+  'ap-out': () => sheet(`<h2>Выйти из приложения?</h2><p class="sub">VPN на ${KINDS[HERE].here} выключится</p>
     <div class="cta-wrap"><button class="pill danger" data-act="ap-out-go">Выйти</button></div>`),
   'ap-out-go': el => busy(el, async () => { try { await api('/api/app/logout', { method: 'POST' }); } catch (e) { /* уже недействителен */ }
     try { Object.keys(localStorage).filter(k => k.startsWith('m1:app:')).forEach(k => localStorage.removeItem(k)); } catch (e) { /* нет */ }   // чужие данные следующему аккаунту не показываем
@@ -4231,8 +4152,10 @@ Object.assign(A, {
   'ap-screens': () => appScreens(),
   'ap-sim-login': el => { sheetClose(); appLogin(!!el.dataset.again, true); },
   'ap-sim-guest': el => busy(el, async () => { const pub = await appLoginRaw('/app/public'); sheetClose();
-    if (!S.meSaved) S.meSaved = S.me; S.me = appGuestMe(pub); S.loginSim = true; S.stack.splice(0).forEach(t => t.el.remove()); go('home', true); }),
+    if (!S.meSaved) S.meSaved = S.me; S.me = appGuestMe(pub); S.loginSim = true; S.noCode = false; S.stack.splice(0).forEach(t => t.el.remove()); go('home', true); }),
   'ap-key': () => appKeySheet(),
+  'ap-nocode': () => { S.noCode = true; haptic(); hello(() => { if (cState() === 'new' && !SH.open) A.buy(); }); },   // приветствие — и сразу тариф
+  'ap-enter': () => { const p = $('#view .screen .pg'); if (p && p._send) p._send(); },
   'ap-scan': () => appScan(),
   'ap-paste': () => appPaste(),
   'ap-kfile': () => { const i = $('#ap-kin'); if (i) i.click(); },
@@ -4260,7 +4183,7 @@ Object.assign(A, {
   'ap-tog': el => { const s = $('.switch', el), on = s.classList.toggle('on'), r = $('.ap-ru', el); if (r) r.classList.toggle('on', on); hapticSel(); apSave(el); },
   'ap-all': el => { const g = el.closest('.cap').nextElementSibling; $$('.switch, .ap-ru', g).forEach(s => s.classList.add('on')); haptic('ok'); apSave(g); },
   'ap-dev': el => busy(el, async () => {
-    const id = el.dataset.id, body = id === 'new' ? { add: KINDS.phone ? KINDS.phone.t : 'Телефон' } : { id: +id };
+    const id = el.dataset.id, body = id === 'new' ? { add: (KINDS[HERE] || KINDS.phone).t } : { id: +id };   // в Windows-клиенте — «Компьютер»
     const d = await api('/api/app/device', { body });
     S.app = Object.assign({}, S.app, { device: d.device, choose: false, bound: true }); LS.set('myDev', d.device); memoSet('/api/app/info', S.app);
     sheetClose(); if (id === 'new') await appMe(); repaint(); vpnToggle(true);
@@ -4313,7 +4236,10 @@ function pvBar() { /* полоса превью сверху: чья роль, �
     const open = RQ.get('open'), adm = isAdm();
     go(adm ? 'today' : 'home', true);
     const INTRO_LIVE = true;   // интро утверждено 30.11: показываем один раз при первом открытии и в рабочей версии
-    if ((PREVIEW || INTRO_LIVE) && !adm && !open && !LS.get(INTRO_KEY)) introOpen();   // первое открытие — интро: чем наш VPN лучше
+    // интро — один раз: новому (ещё без ключа) — сразу, чем мы отличаемся; у кого ключ уже есть — после того, как VPN заработал,
+    // а не между подарком и первым включением
+    const inSt = adm ? '' : cState();
+    if ((PREVIEW || INTRO_LIVE) && !adm && !open && !LS.get(INTRO_KEY) && (inSt === 'new' || inSt === 'ok') && !appStartOn()) introOpen();
     if (open === 'connect' && !adm && cState() === 'fresh') flowStart();
     else if (open === 'split' && !adm && S.me.split.has_file) splitSheet();
     else if (open === 'support') push(pgSupport);
