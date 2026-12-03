@@ -820,7 +820,8 @@ function crTick(st) {
   clearInterval(S.crT); if (st !== 'credit') return;
   S.crT = setInterval(() => { const t = $('.cr-t'); if (!t) return clearInterval(S.crT); t.textContent = crLeft(); }, 20000);
 }
-const renewBtn = (cls = '') => { const t = tierList(S.me.sub.max_devices)[0]; return `<button class="pill ${cls}" data-act="renew">${S.me.user.gift_from ? 'Оформить подписку' : 'Продлить'}${t ? ' от ' + rub(t.price) : ''}</button>`; };
+const renewBtn = (cls = '') => { const l = tierList(S.me.sub.max_devices), m = l.length ? Math.min(...l.map(t => Math.round(t.price / t.days * 30))) : 0;   // «от» — самая выгодная цена месяца (обычно у самого длинного срока), правило владельца
+  return `<button class="pill ${cls}" data-act="renew">${S.me.user.gift_from ? 'Оформить подписку' : 'Продлить'}${m ? ' от ' + rub(m) + '/мес' : ''}</button>`; };
 // APK в льготе: внизу — кнопка VPN (он ещё работает), «Продлить» — под кругом
 const renewCta = st => APP && st === 'grace' && appVpnOk() ? `<div class="renew-cta">${renewBtn()}</div>` : '';
 /* Понятные названия вместо адресов: online.sberbank.ru → Сбербанк */
@@ -2142,11 +2143,11 @@ async function payDecide(btn) {
 /* ---------------- админ: «Настройки» — редкое, разложено по смыслу ---------------- */
 function pgHub(el) {
   const sp = S.me.server_paid, ts = S.me.tariffs, gs = S.me.guides, sv = S.me.server, sl = S.me.split;
-  const minP = ts.length ? Math.min(...ts.map(t => t.price)) : 0;
+  const pm = ts.filter(t => t.days > 0), minP = pm.length ? Math.min(...pm.map(t => Math.round(t.price / t.days * 30))) : 0;   // самая выгодная цена месяца
   el.innerHTML = `<h1 class="large">Настройки</h1><p class="sub">${esc(sv.name)} · ${esc(countryName(sv))}</p>
     <div class="group">${row(['key', 'acc'], 'Мой VPN', '', '', 'mine')}</div>
     <div class="cap">Что видят клиенты</div><div class="group">
-      ${row('layers', 'Цены', ts.length ? `${ts.length} ${plural(ts.length, 'тариф', 'тарифа', 'тарифов')} · от ${rub(minP)}` : 'не заданы — клиенты не смогут оплатить', '', 'set-prices')}
+      ${row('layers', 'Цены', ts.length ? `${ts.length} ${plural(ts.length, 'тариф', 'тарифа', 'тарифов')} · от ${rub(minP)}/мес` : 'не заданы — клиенты не смогут оплатить', '', 'set-prices')}
       ${row('wallet', 'Куда переводить оплату', S.me.pay && S.me.pay.phone ? esc([fmtPhone(S.me.pay.phone), payToName(S.me.pay.bank)].filter(Boolean).join(' · ')) : S.me.pay_details ? esc(S.me.pay_details.split('\n')[0]) : 'не указано', '', 'set-pay')}
       ${row('split', 'Банки без VPN', sl.has_file ? 'список сайтов · обновлён ' + dShort(sl.updated * 1000) : 'список не загружен', '', 'a-split')}
       ${row('book', 'Инструкции', `${gs.length} ${plural(gs.length, 'инструкция', 'инструкции', 'инструкций')}`, '', 'a-guides')}
