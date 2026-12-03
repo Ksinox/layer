@@ -1063,7 +1063,7 @@ function gsOpen(o) {
   gsClose(); gstStop(); if (SH.open) sheetClose();
   let el = $('#gsend'); if (!el) { el = document.createElement('div'); el.id = 'gsend'; document.body.appendChild(el); }
   el.innerHTML = `<div class="gs-st gq-ic"><span class="gq-halo"></span>${ic('gift')}</div><div class="gs-pk"></div>
-    <div class="gs-ph"><div class="gs-fr"></div></div>
+    <div class="gs-ph"><div class="gs-cam"><div class="gs-fr"></div></div></div><div class="gs-vg"></div>
     <button class="gs-x" data-act="gs-close" aria-label="Закрыть">${ic('x')}</button>
     <div class="gs-bar"><div class="cta-ic"><button class="pill" data-act="gs-go"${o.wait ? ' disabled' : ''}>${ic('send', 's')}Отправить</button>
       ${o.copy ? `<button class="cpb icb" data-act="gs-copy" aria-label="Скопировать" title="Скопировать">${ic('copy')}${ic('check')}</button>` : ''}</div></div>`;
@@ -1078,9 +1078,22 @@ function gsPacked(o) { const el = $('#gsend.open'); if (!el || GS.o !== o || GS.
 /* подарок упакован и страница получателя готова — коробка уходит (её 3D освобождается), страница в рамке запускает свой */
 function gsStep() {
   const el = $('#gsend.open'), o = GS.o; if (!el || GS.shown || !GS.loaded || !GS.packed || !GS.fr) return; GS.shown = true;
-  GS.t = setTimeout(() => { if (GS.o !== o) return; el.classList.add('ph');
-    GS.t = setTimeout(() => { if (GS.o !== o || !GS.fr) return; frameDrop(GS.pk); GS.pk = null;
-      try { GS.fr.contentWindow.postMessage('gift-look:go', '*'); } catch (e) { /* нет */ } haptic('light'); }, 480); }, GS.pk ? 1700 : 300);
+  // упаковка уходит → титр слово за словом → рамка телефона, и страница в ней запускает свой 3D
+  GS.t = setTimeout(() => { if (GS.o !== o) return; el.classList.add('cap');
+    const c = document.createElement('div'); c.className = 'gs-cap'; c.innerHTML = 'Как увидят этот | подарок *по* *ссылке*'.split(' ').map((w, k) => w === '|' ? '<br>' : `<span class="${w[0] === '*' ? 'acc' : ''}" style="--k:${k}">${w.replace(/\*/g, '')}</span>`).join(' '); el.appendChild(c);
+    GS.t = setTimeout(() => { if (GS.o !== o || !GS.fr) return; frameDrop(GS.pk); GS.pk = null; c.classList.add('out'); el.classList.add('ph'); setTimeout(() => c.remove(), 500);
+      try { GS.fr.contentWindow.postMessage('gift-look:go', '*'); } catch (e) { /* нет */ } haptic('light'); }, REDUCED ? 900 : 2100); }, GS.pk ? 1500 : 300);
+}
+/* «камера» показа: рамка — как экран под макрообъективом. Наезд под углом на кнопку «Открыть подарок», отлёт на раскрытие,
+   снова макро на поле с именем и на «Получить», отлёт на развязку. Двигается сама рамка (3D-трансформ, плавный разгон и торможение,
+   лёгкий дрейф); края кадра темнеют — фокус на том, что нажимают. Фазы присылает страница подарка («cam:open|name|get|wide»). */
+function gsCam(ph) {
+  const cam = $('#gsend .gs-cam'), fr = $('#gsend .gs-fr'), el = $('#gsend.open'); if (!cam || !fr || !el) return;
+  const P = { open: [.5, .925, 2.05, 13, -15], name: [.5, .868, 2.2, 11, 13], get: [.5, .93, 2.1, 12, -9] }[ph];
+  if (!P || REDUCED) { cam.style.transform = ''; cam.classList.remove('mac'); el.classList.remove('macro'); return; }
+  const w = fr.offsetWidth, h = fr.offsetHeight;
+  cam.style.transform = `perspective(900px) translate3d(${((.5 - P[0]) * w * P[2]).toFixed(1)}px, ${((.47 - P[1]) * h * P[2]).toFixed(1)}px, 0) rotateX(${P[3]}deg) rotateY(${P[4]}deg) scale(${P[2]})`;
+  cam.classList.add('mac'); el.classList.add('macro');
 }
 function gsFit() {   // рамка телефона: страница внутри свёрстана на настоящую ширину экрана и уменьшена целиком
   const box = $('#gsend .gs-ph'), fr = $('#gsend .gs-fr'), f = GS.fr; if (!box || !fr || !f) return;
@@ -1096,10 +1109,10 @@ function gsClose() {
 window.addEventListener('message', e => {   // от страницы подарка в рамке
   if (typeof e.data !== 'string' || e.data.indexOf('gift-look:') !== 0) return; const m = e.data.slice(10);
   if (GST.wm && e.source === GST.wm.contentWindow) { if (m === 'loaded' || m === 'fail') { frameDrop(GST.wm); GST.wm = null; } return; }
-  if (GST.fr && e.source === GST.fr.contentWindow) { if (m === 'ready' && GST.host) { GST.host.classList.add('on'); gqPaint(true); } else if (m === 'step:1' || m === 'step:-1') gqStep(+m.slice(5)); return; }
+  if (GST.fr && e.source === GST.fr.contentWindow) { if (m === 'ready' && GST.host) { GST.host.classList.add('on'); gqPaint(true); } else if (m === 'step:1' || m === 'step:-1') gqStep(+m.slice(5)); else if (m === 'hit') haptic('light'); return; }
   if (GS.pk && e.source === GS.pk.contentWindow) { const el = $('#gsend.open');
     if (m === 'ready' && el) { el.classList.remove('plain'); el.classList.add('w3'); } else if (m === 'packed') gsPacked(GS.o); else if (m === 'fail') { frameDrop(GS.pk); GS.pk = null; gsPacked(GS.o); } return; }
-  if (GS.fr && e.source === GS.fr.contentWindow && m === 'loaded') { GS.loaded = true; gsStep(); }
+  if (GS.fr && e.source === GS.fr.contentWindow) { if (m === 'loaded') { GS.loaded = true; gsStep(); } else if (m.indexOf('cam:') === 0) gsCam(m.slice(4)); }
 });
 window.addEventListener('resize', () => { if ($('#gsend.open')) gsFit(); });
 

@@ -1921,3 +1921,17 @@ body.pv.ap-start #view > .screen > .pg { min-height: calc(100dvh - var(--content
 
 .gq-sw:not(.on-gift) [data-k=week] { color: var(--text); }
 .gq-sw.on-gift [data-k=vip] { color: var(--accent-ink); }
+
+/* сцена отправки: титр-переход и «камера» показа */
+#gsend.cap .gs-pk { opacity: 0; transform: translateY(-10%) scale(.7); pointer-events: none; }
+.gs-cap { text-transform: none; position: absolute; z-index: 2; left: 20px; right: 20px; top: 38%; text-align: center; font-size: clamp(24px, 7.4vw, 31px); line-height: 1.16; font-weight: 800; letter-spacing: -.025em;
+  perspective: 600px; pointer-events: none; transition: opacity .45s var(--ease), transform .5s var(--ease); }
+.gs-cap span { display: inline-block; animation: wdIn .7s var(--ease) calc(.15s + var(--k) * .11s) both; }
+.gs-cap .acc { color: var(--accent); text-shadow: 0 0 24px rgba(184, 243, 60, .45); }
+.gs-cap.out { opacity: 0; transform: translateY(-18px) scale(.96); }
+.gs-cam { transition: transform 1.25s cubic-bezier(.5, 0, .18, 1); will-change: transform; }
+.gs-cam.mac { animation: gsDrift 4.6s ease-in-out infinite alternate; }
+@keyframes gsDrift { from { translate: -5px 3px; rotate: -.5deg; } to { translate: 6px -4px; rotate: .6deg; } }
+.gs-vg { position: absolute; z-index: 1; inset: 0; pointer-events: none; opacity: 0; transition: opacity 1s var(--ease);
+  background: radial-gradient(62% 34% at 50% 47%, rgba(8, 8, 10, 0) 55%, rgba(8, 8, 10, .82) 100%); }
+#gsend.macro .gs-vg { opacity: 1; }
