@@ -1767,7 +1767,10 @@ button.nt:active { background: var(--surface-2); }
 /* ---------- подарок в 3D (gift.html в рамке) в окнах подарка и сцена отправки ---------- */
 .gst { position: relative; height: 214px; margin: -6px -16px 4px; }
 .gst-if { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; opacity: 0; transform: scale(.94); transition: opacity .7s var(--ease), transform .9s var(--ease); touch-action: none; }
-.gst-warm { position: fixed; left: -10px; top: -10px; width: 4px; height: 4px; border: 0; opacity: 0; pointer-events: none; }
+.gst-pre { position: fixed; z-index: 41; left: 0; top: 0; width: min(100vw, 480px); height: 232px; visibility: hidden; pointer-events: none; }
+.gst-pre.on { visibility: visible; pointer-events: auto; }
+.gst-pre .gst-if { opacity: 1; transform: none; transition: none; }
+.gst.pre .gst-born { display: none; }
 .gst-born { position: absolute; left: 50%; top: calc(50% + 14px); width: 112px; height: 112px; margin: -56px 0 0 -56px; pointer-events: none;
   transition: opacity .6s var(--ease), transform .7s var(--ease), filter .6s var(--ease); }
 .gst.card .gst-born { top: calc(50% - 30px); width: 170px; height: 108px; margin: -54px 0 0 -85px; transform: perspective(500px) rotateX(18deg); }
@@ -1929,7 +1932,7 @@ body.pv.ap-start #view > .screen > .pg { min-height: calc(100dvh - var(--content
 .gs-cap span { display: inline-block; animation: wdIn .7s var(--ease) calc(.15s + var(--k) * .11s) both; }
 .gs-cap .acc { color: var(--accent); text-shadow: 0 0 24px rgba(184, 243, 60, .45); }
 .gs-cap.out { opacity: 0; transform: translateY(-18px) scale(.96); }
-.gs-cam { transition: transform 1.25s cubic-bezier(.5, 0, .18, 1); will-change: transform; }
+.gs-cam { transition: transform 1.25s cubic-bezier(.5, 0, .18, 1); }   /* без will-change: после наезда браузер перерисовывает рамку в новом масштабе — макро резкое */
 .gs-cam.mac { animation: gsDrift 4.6s ease-in-out infinite alternate; }
 @keyframes gsDrift { from { translate: -5px 3px; rotate: -.5deg; } to { translate: 6px -4px; rotate: .6deg; } }
 .gs-vg { position: absolute; z-index: 1; inset: 0; pointer-events: none; opacity: 0; transition: opacity 1s var(--ease);
