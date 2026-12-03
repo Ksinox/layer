@@ -1766,10 +1766,24 @@ button.nt:active { background: var(--surface-2); }
 
 /* ---------- подарок в 3D (gift.html в рамке) в окнах подарка и сцена отправки ---------- */
 .gst { position: relative; height: 214px; margin: -6px -16px 4px; }
-.gst-if { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; opacity: 0; transition: opacity .5s var(--ease); touch-action: none; }
-.gst .gq-ic { position: absolute; left: 50%; top: 50%; margin: -46px 0 0 -46px; transition: opacity .35s var(--ease); pointer-events: none; }
-.gst.on .gst-if { opacity: 1; }
-.gst.on .gq-ic { opacity: 0; }
+.gst-if { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; opacity: 0; transform: scale(.94); transition: opacity .7s var(--ease), transform .9s var(--ease); touch-action: none; }
+.gst-warm { position: fixed; left: -10px; top: -10px; width: 4px; height: 4px; border: 0; opacity: 0; pointer-events: none; }
+.gst-born { position: absolute; left: 50%; top: calc(50% + 14px); width: 112px; height: 112px; margin: -56px 0 0 -56px; pointer-events: none;
+  transition: opacity .6s var(--ease), transform .7s var(--ease), filter .6s var(--ease); }
+.gst.card .gst-born { top: calc(50% - 30px); width: 170px; height: 108px; margin: -54px 0 0 -85px; transform: perspective(500px) rotateX(18deg); }
+.gst-born svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.gst-born rect { fill: rgba(184, 243, 60, .03); stroke: var(--accent); stroke-width: 1.6; stroke-linecap: round; stroke-dasharray: 26 74;
+  animation: gbRun 1.5s linear infinite, gbFill 2.2s ease-in-out infinite; }
+@keyframes gbRun { to { stroke-dashoffset: -100; } }
+@keyframes gbFill { 50% { fill: rgba(184, 243, 60, .07); } }
+.gst-born i { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: #dfff9a; box-shadow: 0 0 8px rgba(184, 243, 60, .9);
+  opacity: 0; animation: gbIn 1.7s cubic-bezier(.5, 0, .2, 1) var(--d) infinite; }
+@keyframes gbIn { 0% { opacity: 0; transform: translate(var(--x), var(--y)) scale(.4); } 25% { opacity: 1; } 85% { opacity: .9; transform: translate(calc(var(--x) * .12), calc(var(--y) * .12)) scale(1); } 100% { opacity: 0; transform: none; } }
+.gst.on .gst-born { opacity: 0; transform: scale(1.12); filter: blur(6px); }
+.gst.card.on .gst-born { transform: perspective(500px) rotateX(18deg) scale(1.1); }
+@media (prefers-reduced-motion: reduce) { .gst-born rect { stroke-dasharray: none; } .gst-born i { display: none; } }
+.gst.on .gst-if { opacity: 1; transform: none; }
+
 .gq .gst { margin-top: -12px; }
 #gsend { position: fixed; inset: 0; z-index: 55; display: none; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none;
   background: radial-gradient(90% 52% at 50% 40%, rgba(184, 243, 60, .1), rgba(184, 243, 60, 0) 70%), var(--bg); }

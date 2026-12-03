@@ -771,6 +771,7 @@ const monthFrom = () => { const l = tierList(tiersAll()[0]); return l.length ? M
 function scrHome(el) {
   const { server, pending } = S.me, st = cState(), sub = S.me.sub;
   document.body.classList.toggle('ap-start', st === 'new' && appStartOn());
+  if (st === 'ok' && !REDUCED) setTimeout(gstWarm, 1800);
   const top = `<div class="nav"><div class="brand">${srvIc(clientGlow())}${brandWm(server.name)}</div><span class="nav-r"><span class="chip">${flag(server.country)}${esc(countryName(server))}</span>${ntOn() ? bellHtml() : ''}</span></div>`;
   if (st === 'new') return APP ? appHomeNew(el, top) : homeNew(el, top);
   if (st === 'pending') return homePending(el, top);
@@ -935,7 +936,7 @@ function giftSheet() {
   const g = S.me.gift;
   const st = f => !f.active ? (f.paid ? 'подписка закончилась' : 'подарочная неделя закончилась') : f.paid ? 'с подпиской · считается' : 'на подарочной неделе · до ' + dLong(f.exp);
   sheet(`<h2>${g.free ? 'VPN для вас бесплатный' : 'Подарите неделю VPN'}</h2>
-    ${gstHtml()}
+    ${gstHtml('box')}
     <div class="group">
       ${row(['gift', 'acc'], `+${g.first} ${daysW(g.first)} вам`, 'когда друг впервые оформит подписку')}
       ${row(['plus', 'acc'], `+${g.month} ${daysW(g.month)} за каждый месяц`, 'который друг оплатит дальше')}
@@ -961,7 +962,7 @@ const gqMonths = t => Math.max(1, Math.round(t.days / 30));
 function giftQuick() {
   const g = S.me.gift; if (!giftCan()) return giftSheet();
   const l = gqList(); GQ.vip = false; GQ.i = Math.max(0, l.findIndex(t => t.days >= 85 && t.days <= 95));
-  sheet(`<div class="gq gq-card">${gstHtml()}
+  sheet(`<div class="gq gq-card">${gstHtml('card')}
     ${l.length ? `<div class="gp-sw gq-sw" data-to="0"><i class="gp-th"></i><button class="on" data-act="gq-kind" data-k="week" aria-pressed="true" aria-label="Неделя">${ic('gift')}</button><button data-act="gq-kind" data-k="vip" aria-pressed="false" aria-label="VIP">${ic('crown')}</button></div>` : ''}
     <h2>Подарить близкому</h2>
     <div class="gq-week"><p class="gq-t">Друг или близкий получит неделю VPN бесплатно</p>
@@ -1033,8 +1034,17 @@ const giftUrl = (url, mode) => { try { const u = new URL(url, location.href); if
 const gsLook = url => giftUrl(url, 'look');
 const giftFrame = (src, cls) => { const fr = document.createElement('iframe'); fr.className = cls; fr.title = 'Подарок'; fr.setAttribute('allowtransparency', 'true'); fr.src = src; return fr; };
 const frameDrop = fr => { if (!fr) return; try { fr.src = 'about:blank'; } catch (e) { /* нет */ } fr.remove(); };
-const GST = { fr: null, host: null, iv: 0 };
-const gstHtml = () => `<div class="gst"><div class="gq-ic"><span class="gq-halo"></span>${ic('gift')}</div></div>`;
+const GST = { fr: null, host: null, iv: 0, wm: null, warmed: false };
+/* прогрев: на главном экране, где есть «Подарить близкому», один раз за запуск незаметно открываем страницу подарка в режиме look —
+   она только скачивает знак и three.js (свой 3D без сигнала не запускает) и тут же убирается; окно подарка потом открывается из кэша */
+function gstWarm() {
+  if (GST.warmed || !giftCan() || $('#intro.open') || SH.open) return; const u = giftUrl(S.me.gift.page, 'look'); if (!u) return;
+  GST.warmed = true; const fr = giftFrame(u, 'gst-warm'); fr.setAttribute('aria-hidden', 'true'); fr.tabIndex = -1; GST.wm = fr; document.body.appendChild(fr);
+  setTimeout(() => { if (GST.wm === fr) { frameDrop(fr); GST.wm = null; } }, 15000);
+}
+/* пока рамка грузится — «рождение» подарка на его же месте: искры слетаются, контур карты (или коробки) прорисовывается светом и мерцает;
+   рамка готова — контур растворяется, настоящий подарок проявляется из него без скачка */
+const gstHtml = (mode = 'box') => `<div class="gst ${mode}"><div class="gst-born" aria-hidden="true"><svg viewBox="0 0 ${mode === 'card' ? '170 108' : '112 112'}"><rect x="2" y="2" width="${mode === 'card' ? 166 : 108}" height="${mode === 'card' ? 104 : 108}" rx="${mode === 'card' ? 11 : 14}" pathLength="100"/></svg>${Array.from({ length: 16 }, (_, k) => { const a = k / 16 * 6.283 + (k % 3) * .4, r = 90 + (k * 37) % 70; return `<i style="--x:${(Math.cos(a) * r).toFixed(0)}px;--y:${(Math.sin(a) * r * .7).toFixed(0)}px;--d:${(k * .09).toFixed(2)}s"></i>`; }).join('')}</div></div>`;
 function gstStop() { clearInterval(GST.iv); frameDrop(GST.fr); if (GST.host) GST.host.classList.remove('on'); GST.fr = GST.host = null; }
 function gstMount(mode = 'box') {
   gstStop(); const host = $('#sheet .gst'), g = S.me.gift, u = host && g ? giftUrl(g.page, mode) : '';
@@ -1084,6 +1094,7 @@ function gsClose() {
 }
 window.addEventListener('message', e => {   // от страницы подарка в рамке
   if (typeof e.data !== 'string' || e.data.indexOf('gift-look:') !== 0) return; const m = e.data.slice(10);
+  if (GST.wm && e.source === GST.wm.contentWindow) { if (m === 'loaded' || m === 'fail') { frameDrop(GST.wm); GST.wm = null; } return; }
   if (GST.fr && e.source === GST.fr.contentWindow) { if (m === 'ready' && GST.host) { GST.host.classList.add('on'); gqPaint(true); } else if (m === 'step:1' || m === 'step:-1') gqStep(+m.slice(5)); return; }
   if (GS.pk && e.source === GS.pk.contentWindow) { const el = $('#gsend.open');
     if (m === 'ready' && el) { el.classList.remove('plain'); el.classList.add('w3'); } else if (m === 'packed') gsPacked(GS.o); else if (m === 'fail') { frameDrop(GS.pk); GS.pk = null; gsPacked(GS.o); } return; }
