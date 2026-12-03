@@ -593,7 +593,7 @@ function sheetClose(v) {
   const a = document.activeElement; if (a && shP().contains(a)) a.blur();
   shTo(-24, typeof v === 'number' ? v : 0, () => {
     if (SH.open) return;
-    $('#sheet').classList.remove('open', 'dragging'); gstStop();   // сцена подарка в шапке окна: WebGL-контекст освобождаем сразу
+    $('#sheet').classList.remove('open', 'dragging'); gstStop();   // сцена подарка в шапке окна: рамка прячется и замирает (если её не забрала сцена отправки)
     const app = $('#app'); app.style.transform = app.style.borderRadius = app.style.overflow = '';
   }, true);
 }
@@ -771,7 +771,7 @@ const monthFrom = () => { const l = tierList(tiersAll()[0]); return l.length ? M
 function scrHome(el) {
   const { server, pending } = S.me, st = cState(), sub = S.me.sub;
   document.body.classList.toggle('ap-start', st === 'new' && appStartOn());
-  if (st === 'ok' && !REDUCED) setTimeout(gstWarm, 1800);
+  if (st === 'ok' && !REDUCED) setTimeout(gxWarm, 700);
   const top = `<div class="nav"><div class="brand">${srvIc(clientGlow())}${brandWm(server.name)}</div><span class="nav-r"><span class="chip">${flag(server.country)}${esc(countryName(server))}</span>${ntOn() ? bellHtml() : ''}</span></div>`;
   if (st === 'new') return APP ? appHomeNew(el, top) : homeNew(el, top);
   if (st === 'pending') return homePending(el, top);
@@ -981,7 +981,7 @@ function gqPaint(tell) {   // подписи и кнопка под картой
   if (vip) { const m = gqMonths(t); $('.gq-nom b', root).textContent = `${m} ${monthsW(m)}`; $('.gq-nom small', root).textContent = rub(t.price);
     go.dataset.act = 'gq-pay'; go.innerHTML = `${ic('gift', 's')}Оплатить ${rub(t.price)}`; }
   else { go.dataset.act = 'gift-send'; go.innerHTML = `${ic('send', 's')}Отправить`; }
-  if (tell && GST.fr) { try { GST.fr.contentWindow.postMessage('gift-look:card:' + (vip ? gqMonths(t) : 0), '*'); } catch (e) { /* нет */ } }
+  if (tell && GX.host && GX.ok) gxSay('card:' + (vip ? gqMonths(t) : 0));
 }
 function gqStep(d) { const l = gqList(); if (!GQ.vip || !l.length) return; const i = Math.max(0, Math.min(l.length - 1, GQ.i + d)); if (i === GQ.i) return haptic('light'); GQ.i = i; hapticSel(); gqPaint(true); }
 /* «Отправить» / «Подарить неделю»: сначала сцена упаковки и показ страницы получателя (gsOpen), отправка — её кнопкой.
@@ -1022,118 +1022,157 @@ const giftShare = el => busy(el, async () => {
   PF.openTg(r.share);
 });
 
-/* ---------------- подарок в 3D: одна сцена на всё — страница получателя gift.html ----------------
-   Коробка, карта, материалы и свет живут в одном месте — в gift.html; приложение показывает её в рамке (iframe) в трёх режимах:
-   • ?box=1  — окно «Подарить близкому» / «Подарите неделю VPN»: один подарок, тот самый; собирается из частиц, его можно крутить и бросать;
-   • ?pack=1 — отправка: та же карта залетает в ту же коробку, крышка закрывается, завязывается бант, коробка подпрыгивает («packed»);
-   • ?look=1 — «так увидит друг»: страница получателя в рамке телефона (свой 3D запускает по сигналу «go»).
-   Во всех трёх страница ничего не учитывает (/seen) и не заводит (/claim). WebGL-контекст один: рамки живут по очереди.
+/* ---------------- подарок в 3D: одна сцена и одна рамка на всё — страница получателя gift.html ----------------
+   Коробка, карта, материалы и свет живут в одном месте — в gift.html. Приложение держит ОДНУ рамку (iframe, gift.html?app=1) на всю сессию:
+   она создаётся в фоне на главном экране (gxWarm), один раз загружает three.js, рисует текстуры и холсты карт, собирает шейдеры — и замирает
+   (не рисует). Дальше рамка не пересоздаётся и не перезагружается: режимы переключаются командами (gxMode → «mode:{…}»):
+   • card / box — окно «Подарить близкому» / «Подарите неделю VPN»: рамка лежит во весь экран поверх окна, видно только место подарка
+     (clip-path идёт за .gst; страница получает «slot:x:y:w:h» и ставит подарок туда же);
+   • pack — «Отправить»: место раскрывается на весь экран, коробка и карта с того же места уходят в упаковку («packed»);
+   • look — «так увидит друг»: рамка становится экраном телефона — свёрстана в z раз крупнее (zoom внутри) и уменьшена снаружи, поэтому
+     макро-наезд камеры — это возврат к 1:1, а не растягивание картинки: текст и кнопки остаются резкими.
+   Страница в рамке ничего не учитывает (/seen) и не заводит (/claim). WebGL-контекст один; скрытая рамка не рисует. Интро и сцена значков
+   берут контекст себе — перед ними рамку убираем совсем (gxDrop), потом она готовится заново.
    Пока страница не ответила (нет связи, 3D нет) — прежний значок подарка с ореолом. */
 const giftUrl = (url, mode) => { try { const u = new URL(url, location.href); if (!/^\/gift\/[\w-]+$/.test(u.pathname)) return '';
   if (PREVIEW) return SRV_ORIGIN() + u.pathname + '?' + mode + '=1&pv=1';   // превью: страница подарка — тоже из превью; с сервера (на GitHub Pages — API_BASE), в dev-туннеле — тот же адрес
   return location.protocol === 'https:' && u.protocol !== 'https:' ? '' : u.origin + u.pathname + '?' + mode + '=1'; } catch (e) { return ''; } };
-const gsLook = url => giftUrl(url, 'look');
 const giftFrame = (src, cls) => { const fr = document.createElement('iframe'); fr.className = cls; fr.title = 'Подарок'; fr.setAttribute('allowtransparency', 'true'); fr.src = src; return fr; };
 const frameDrop = fr => { if (!fr) return; try { fr.src = 'about:blank'; } catch (e) { /* нет */ } fr.remove(); };
-const GST = { fr: null, host: null, iv: 0, pre: null, use: false, warmed: false, raf: 0 };
-/* Готовая рамка: на главном экране, где есть «Подарить близкому», заранее создаём скрытую рамку с картой (?card=1&hold=1).
-   Страница в ней всё собирает и прогревает (three.js, знак, холсты карт, шейдеры), рисует первый кадр и замирает — не рисует.
-   Окно «Подарить близкому» рамку не создаёт, а показывает (она лежит поверх своего места в окне и идёт за ним) и запускает («play»):
-   подарок появляется сразу. Не успела прогреться — прежний путь: рамка в окне и «рождение» с искрами.
-   WebGL-контекст один: перед упаковкой, интро и коробкой рамку убираем, потом готовим заново. */
-function gstPreDrop() { if (GST.use) gstStop(); if (GST.pre) { frameDrop(GST.pre.fr); GST.pre.box.remove(); GST.pre = null; } GST.warmed = false; }
-function gstWarm() {
-  if (GST.warmed || GST.pre || !giftCan() || $('#intro.open') || $('#gsend.open') || IW.w || SH.open) return; const u = giftUrl(S.me.gift.page, 'card'); if (!u) return;
-  GST.warmed = true; const box = document.createElement('div'); box.className = 'gst-pre'; const fr = giftFrame(u + '&hold=1', 'gst-if'); fr.setAttribute('aria-hidden', 'true'); fr.tabIndex = -1;
-  box.appendChild(fr); document.body.appendChild(box); GST.pre = { fr, box, ready: false };
+const GX = { box: null, cam: null, frm: null, fr: null, url: '', t0: 0, ok: false, fail: false, host: null, hmode: '', key: '', raf: 0, iv: 0, wt: 0, k: 1, z: 1, fw: 0, fh: 0 };
+function gxMake(u, keep) {
+  // рамка от другого подарка (в превью сменили клиента) или так и не ответила (не было связи) — собираем заново; keep — годится любая готовая
+  if (GX.fr && !$('#gsend.open') && ((!keep && u && GX.url !== u) || (!GX.ok && Date.now() - GX.t0 > 20000))) gxDrop();
+  if (GX.fr) return true; if (GX.fail || !u) return false;
+  const box = document.createElement('div'); box.className = 'gx'; box.innerHTML = '<div class="gx-cam"><div class="gx-fr"></div></div>';
+  const fr = giftFrame(u, 'gx-if'); fr.setAttribute('aria-hidden', 'true'); fr.tabIndex = -1; box.firstChild.firstChild.appendChild(fr); document.body.appendChild(box);
+  Object.assign(GX, { box, cam: box.firstChild, frm: box.firstChild.firstChild, fr, url: u, t0: Date.now(), ok: false, key: '' }); return true;
 }
+function gxDrop() { gstStop(); if (!GX.fr) return; frameDrop(GX.fr); GX.box.remove(); Object.assign(GX, { box: null, cam: null, frm: null, fr: null, ok: false, host: null, key: '' }); }
+function gxWarm() {   // рамка готовится в фоне, пока человек на главном экране
+  clearTimeout(GX.wt); if (GX.fail || !S.me || !giftCan() || (GX.fr && GX.ok && GX.url === giftUrl(S.me.gift.page, 'app'))) return;
+  if (SH.open || $('#intro.open') || $('#gsend.open') || IW.w) return void (GX.wt = setTimeout(gxWarm, 1500));   // занято (окно, интро — у них свой 3D) — чуть позже
+  gxMake(giftUrl(S.me.gift.page, 'app'));
+}
+/* команда странице в рамке: свой адрес — прямым вызовом (место подарка идёт за окном кадр в кадр), чужой (превью на другом адресе) — сообщением */
+function gxSay(s) {
+  const w = GX.fr && GX.ok && GX.fr.contentWindow; if (!w) return;
+  try { if (typeof w.__gx === 'function') return void w.__gx(s); } catch (e) { /* другой адрес */ }
+  try { w.postMessage('gift-look:' + s, '*'); } catch (e) { /* нет */ }
+}
+const gxMode = (m, o) => gxSay('mode:' + JSON.stringify(Object.assign({ m }, o)));
 const gstHtml = (mode = 'box') => `<div class="gst ${mode}"><div class="gst-born" aria-hidden="true"><svg viewBox="0 0 ${mode === 'card' ? '170 108' : '112 112'}"><rect x="2" y="2" width="${mode === 'card' ? 166 : 108}" height="${mode === 'card' ? 104 : 108}" rx="${mode === 'card' ? 11 : 14}" pathLength="100"/></svg>${Array.from({ length: 16 }, (_, k) => { const a = k / 16 * 6.283 + (k % 3) * .4, r = 90 + (k * 37) % 70; return `<i style="--x:${(Math.cos(a) * r).toFixed(0)}px;--y:${(Math.sin(a) * r * .7).toFixed(0)}px;--d:${(k * .09).toFixed(2)}s"></i>`; }).join('')}</div></div>`;
-function gstStop() {
-  clearInterval(GST.iv); cancelAnimationFrame(GST.raf);
-  if (GST.use) { try { GST.fr.contentWindow.postMessage('gift-look:pause', '*'); } catch (e) { /* нет */ } GST.pre.box.classList.remove('on'); GST.use = false; }
-  else frameDrop(GST.fr);
-  if (GST.host) GST.host.classList.remove('on', 'pre'); GST.fr = GST.host = null;
+function gstStop() {   // окно подарка закрылось: рамка прячется и замирает (не уничтожается)
+  clearInterval(GX.iv); cancelAnimationFrame(GX.raf); GX.iv = GX.raf = 0; if (!GX.host) return;
+  GX.host.classList.remove('on', 'pre'); GX.host = null; GX.key = '';
+  if (GX.box) { GX.box.className = 'gx'; GX.box.style.clipPath = ''; } gxSay('pause');
 }
 function gstMount(mode = 'box') {
-  gstStop(); const host = $('#sheet .gst'), g = S.me.gift, u = host && g ? giftUrl(g.page, mode) : '';
+  gstStop(); const host = $('#sheet .gst'), g = S.me.gift, u = host && g ? giftUrl(g.page, 'app') : '';
   if (!u || $('#intro.open') || $('#gsend.open') || IW.w) return;   // WebGL-контекст в приложении один
-  GST.host = host;
-  if (mode === 'card' && GST.pre && GST.pre.ready) {   // готовая рамка: показать на месте подарка и запустить
-    const p = GST.pre; GST.fr = p.fr; GST.use = true; host.classList.add('on', 'pre');
-    const follow = () => { if (!GST.use || GST.host !== host) return; const r = host.getBoundingClientRect(), st = p.box.style;
-      st.left = r.left + 'px'; st.top = r.top + 'px'; st.width = r.width + 'px'; st.height = r.height + 'px'; GST.raf = requestAnimationFrame(follow); };
-    follow(); p.box.classList.add('on'); try { p.fr.contentWindow.postMessage('gift-look:play', '*'); } catch (e) { /* нет */ } gqPaint(true);
-  } else { if (mode !== 'card') gstPreDrop(); GST.host = host; GST.fr = giftFrame(u, 'gst-if'); host.appendChild(GST.fr); }
-  GST.iv = setInterval(() => { if (!host.isConnected || !$('#sheet').classList.contains('open')) { gstStop(); setTimeout(gstWarm, 1200); } }, 300);
+  if (!gxMake(u)) return; GX.host = host; GX.hmode = mode;
+  if (GX.ok) gstGo();   // рамка готова — подарок на месте сразу; нет — «рождение» с искрами, пока она не ответит («ready»)
+  GX.iv = setInterval(() => { if (!host.isConnected || !$('#sheet').classList.contains('open')) gstStop(); }, 300);
+}
+function gstGo() {
+  const host = GX.host; if (!host || !GX.ok) return;
+  const follow = () => { if (GX.host !== host || !GX.box) return; const r = host.getBoundingClientRect(), key = [r.left, r.top, r.width, r.height].map(v => v.toFixed(1)).join(':');
+    if (key !== GX.key) { GX.key = key; GX.box.style.clipPath = `inset(${r.top.toFixed(1)}px ${(GX.box.clientWidth - r.right).toFixed(1)}px ${(GX.box.clientHeight - r.bottom).toFixed(1)}px ${r.left.toFixed(1)}px)`; gxSay('slot:' + key); }
+    GX.raf = requestAnimationFrame(follow); };
+  cancelAnimationFrame(GX.raf); gxPhone(false); follow(); gxMode(GX.hmode, { vip: 0, play: 1 }); GX.box.className = 'gx slot on'; host.classList.add('on', 'pre');
+  if (GX.hmode === 'card') gqPaint(true);
 }
 
 /* ---------------- отправка подарка: «упаковать и отдать» + «так его увидит получатель» ----------------
-   «Отправить» в окне подарка открывает сцену на весь экран: упаковка (gift.html?pack=1), потом коробка уходит, и в рамке телефона
-   оживает страница получателя (?look=1). Меню телефона (navigator.share / NATIVE.share) требует нажатия, поэтому финальное
-   «Отправить» — отдельная кнопка здесь, и отправка вызывается прямо в её обработчике. o: {url, send(el), copy(el)?, wait?} */
-const GS = { o: null, pk: null, fr: null, loaded: false, packed: false, shown: false, lready: false, capEnd: false, t: 0, t2: 0 };
+   «Отправить» в окне подарка открывает сцену на весь экран в той же рамке: место подарка раскрывается, коробка и карта уходят в упаковку
+   (режим pack), потом коробка улетает, титр — и рамка возвращается экраном телефона со страницей получателя (режим look).
+   Меню телефона (navigator.share / NATIVE.share) требует нажатия, поэтому финальное «Отправить» — отдельная кнопка здесь, и отправка
+   вызывается прямо в её обработчике. o: {url, send(el), copy(el)?, wait?, vip? (месяцев — золотая карта), d? (данные показа подарочного срока)} */
+const GS = { o: null, on: false, packed: false, shown: false, lready: false, capEnd: false, t: 0, t2: 0, t3: 0 };
 function gsOpen(o) {
-  gsClose(); gstStop(); gstPreDrop(); if (SH.open) sheetClose();
-  let el = $('#gsend'); if (!el) { el = document.createElement('div'); el.id = 'gsend'; document.body.appendChild(el); }
-  el.innerHTML = `<div class="gs-st gq-ic"><span class="gq-halo"></span>${ic('gift')}</div><div class="gs-pk"></div>
-    <div class="gs-ph"><div class="gs-cam"><div class="gs-fr"></div></div></div><div class="gs-vg"></div>
+  gsClose();
+  // рамку у окна подарка забираем как есть: подарок остаётся на экране и с того же места уходит в упаковку
+  clearInterval(GX.iv); cancelAnimationFrame(GX.raf); GX.iv = GX.raf = 0; if (GX.host) GX.host.classList.remove('on', 'pre'); GX.host = null; GX.key = '';
+  if (SH.open) sheetClose();
+  let el = $('#gsend'), bk = $('#gsbk'); if (!el) { el = document.createElement('div'); el.id = 'gsend'; document.body.appendChild(el); }
+  if (!bk) { bk = document.createElement('div'); bk.id = 'gsbk'; document.body.appendChild(bk); }
+  el.innerHTML = `<div class="gs-st gq-ic"><span class="gq-halo"></span>${ic('gift')}</div><div class="gs-vg"></div>
     <button class="gs-x" data-act="gs-close" aria-label="Закрыть">${ic('x')}</button>
     <div class="gs-bar"><div class="cta-ic"><button class="pill" data-act="gs-go"${o.wait ? ' disabled' : ''}>${ic('send', 's')}Отправить</button>
       ${o.copy ? `<button class="cpb icb" data-act="gs-copy" aria-label="Скопировать" title="Скопировать">${ic('copy')}${ic('check')}</button>` : ''}</div></div>`;
-  el.className = 'open plain'; Object.assign(GS, { o, pk: null, fr: null, loaded: false, packed: false, shown: false, lready: false, capEnd: false });
+  el.className = 'open plain'; Object.assign(GS, { o, on: false, packed: false, shown: false, lready: false, capEnd: false });
   haptic(); syncBack();
-  const pu = giftUrl(o.url, 'pack'), lu = gsLook(o.url);
-  if (lu) { GS.fr = giftFrame(lu, 'gs-if'); $('.gs-fr', el).appendChild(GS.fr); gsFit(); }
-  if (pu) { GS.pk = giftFrame(pu, 'gs-pkf'); $('.gs-pk', el).appendChild(GS.pk); }
-  GS.t2 = setTimeout(() => gsPacked(o), pu ? 9000 : 500);   // сцена не ответила — остаётся значок подарка, кнопка всё равно появляется
+  if (!$('#intro.open') && !IW.w) gxMake(giftUrl(o.url, 'app'), true);   // рамки ещё нет (прогрев не успел или дарят только срок) — создаём; упаковка начнётся по «ready»
+  if (GX.fr && GX.ok) gsPack(); else if (GX.box) GX.box.className = 'gx';
+  GS.t2 = setTimeout(() => gsPacked(o), GX.fr ? 9000 : 500);   // сцена не ответила — остаётся значок подарка, кнопка всё равно появляется
+}
+function gsPack() {   // упаковка: рамка — на весь экран (под кнопками сцены), подарок едет в середину свободного места над кнопкой
+  const el = $('#gsend.open'); if (!el || GS.on || !GX.ok || !GS.o) return; GS.on = true;
+  const b = $('.gs-bar', el).getBoundingClientRect(); gxPhone(false); GX.box.style.clipPath = ''; GX.box.className = 'gx stage on';
+  gxMode('pack', { vip: GS.o.vip || 0, area: [0, 0, GX.box.clientWidth, Math.round(b.top) || GX.box.clientHeight - 96], play: 1 });
+  el.classList.remove('plain'); el.classList.add('w3');
 }
 function gsPacked(o) { const el = $('#gsend.open'); if (!el || GS.o !== o || GS.packed) return; clearTimeout(GS.t2); GS.packed = true; el.classList.add('rdy'); haptic('ok'); gsStep(); }
-/* подарок упакован и страница получателя готова — коробка уходит (её 3D освобождается), страница в рамке запускает свой */
+/* подарок упакован: коробка уходит → титр слово за словом; под титром та же рамка становится экраном телефона и готовит страницу получателя
+   (режим look: сцена встаёт в начало и замирает); титр кончился и страница готова — рамка появляется, сцена стартует сразу */
 function gsStep() {
-  const el = $('#gsend.open'), o = GS.o; if (!el || GS.shown || !GS.loaded || !GS.packed || !GS.fr) return; GS.shown = true;
-  // упаковка уходит → титр слово за словом; пока он идёт, страница получателя в рамке собирает и прогревает свою сцену (упаковка уже
-  // убрана — контекст один) и замирает; титр кончился и сцена готова — рамка появляется, сцена стартует сразу, без ожидания внутри рамки
-  GS.t = setTimeout(() => { if (GS.o !== o) return; el.classList.add('cap'); frameDrop(GS.pk); GS.pk = null;
-    try { GS.fr.contentWindow.postMessage('gift-look:go', '*'); } catch (e) { /* нет */ }
+  const el = $('#gsend.open'), o = GS.o; if (!el || GS.shown || !GS.packed || !GS.on || !GX.box) return; GS.shown = true;
+  GS.t = setTimeout(() => { if (GS.o !== o || !GX.box) return; GX.box.classList.add('out');
     const c = document.createElement('div'); c.className = 'gs-cap'; c.innerHTML = 'Как увидят этот | подарок *по* *ссылке*'.split(' ').map((w, k) => w === '|' ? '<br>' : `<span class="${w[0] === '*' ? 'acc' : ''}" style="--k:${k}">${w.replace(/\*/g, '')}</span>`).join(' '); el.appendChild(c);
-    GS.t = setTimeout(() => { if (GS.o !== o) return; GS.capEnd = true; gsShow(); setTimeout(() => { GS.lready = true; gsShow(); }, 5000); }, REDUCED ? 900 : 2100); }, GS.pk ? 1500 : 300);
+    GS.t3 = setTimeout(() => { if (GS.o !== o || !GX.box) return; GX.box.className = 'gx stage phone on'; gxPhone(true); gxMode('look', { z: GX.z, vip: o.vip || 0, d: o.d || null }); }, 560);
+    GS.t = setTimeout(() => { if (GS.o !== o) return; GS.capEnd = true; gsShow(); setTimeout(() => { if (GS.o === o) { GS.lready = true; gsShow(); } }, 5000); }, REDUCED ? 900 : 2100); }, 1100);
 }
 function gsShow() {   // титр досмотрен и сцена получателя готова — показать рамку и запустить
-  const el = $('#gsend.open'), c = el && $('.gs-cap', el); if (!el || !GS.capEnd || !GS.lready || !GS.fr || el.classList.contains('ph')) return;
-  if (c) { c.classList.add('out'); setTimeout(() => c.remove(), 500); } el.classList.add('ph'); haptic('light');
-  try { GS.fr.contentWindow.postMessage('gift-look:play', '*'); } catch (e) { /* нет */ }
+  const el = $('#gsend.open'), c = el && $('.gs-cap', el); if (!el || !GS.capEnd || !GS.lready || !GX.box || el.classList.contains('ph')) return;
+  if (c) { c.classList.add('out'); setTimeout(() => c.remove(), 500); } el.classList.add('ph'); GX.box.classList.add('ph'); haptic('light');
+  gxSay('play');
 }
-/* «камера» показа: рамка — как экран под макрообъективом. Наезд под углом на кнопку «Открыть подарок», отлёт на раскрытие,
-   снова макро на поле с именем и на «Получить», отлёт на развязку. Двигается сама рамка (3D-трансформ, плавный разгон и торможение,
-   лёгкий дрейф); края кадра темнеют — фокус на том, что нажимают. Фазы присылает страница подарка («cam:open|name|get|wide»). */
+/* «камера» показа: рамка — как экран под макрообъективом. Наезд на кнопку «Открыть подарок», отлёт на раскрытие, снова макро на поле
+   с именем и на «Получить», отлёт на развязку; края кадра темнеют — фокус на том, что нажимают. Фазы присылает страница подарка
+   («cam:open|name|get|wide»).
+   Резкость. Страница в рамке свёрстана в GX.z раз крупнее настоящей (zoom внутри), в покое рамка уменьшена до k/z. Макро увеличивает её
+   ровно в z/k раз — до 1:1: ни в один момент рамка не показана крупнее, чем нарисована, а в макро каждый её пиксель — пиксель экрана.
+   Камера — только сдвиг и масштаб (в целых пикселях), без перспективы и поворотов: под перспективой браузер рисует слой в пониженном
+   разрешении и растягивает (то самое «мыло»), и бесконечный дрейф держит его таким всё время. */
 function gsCam(ph) {
-  const cam = $('#gsend .gs-cam'), fr = $('#gsend .gs-fr'), el = $('#gsend.open'); if (!cam || !fr || !el) return;
-  const P = { open: [.5, .925, 2.05, 13, -15], name: [.5, .868, 2.2, 11, 13], get: [.5, .93, 2.1, 12, -9] }[ph];
-  if (!P || REDUCED) { cam.style.transform = ''; cam.classList.remove('mac'); el.classList.remove('macro'); return; }
-  const w = fr.offsetWidth, h = fr.offsetHeight;
-  cam.style.transform = `perspective(900px) translate3d(${((.5 - P[0]) * w * P[2]).toFixed(1)}px, ${((.47 - P[1]) * h * P[2]).toFixed(1)}px, 0) rotateX(${P[3]}deg) rotateY(${P[4]}deg) scale(${P[2]})`;
-  cam.classList.add('mac'); el.classList.add('macro');
+  const cam = GX.cam, el = $('#gsend.open'); if (!cam || !el || !GX.box.classList.contains('phone')) return;
+  const P = { open: [.5, .8], name: [.5, .765], get: [.5, .8] }[ph];   // точка экрана телефона, которая встаёт в середину кадра: кнопка — в нижней трети, над ней подарок или карта
+  if (!P || REDUCED) { cam.style.transform = ''; el.classList.remove('macro'); return; }
+  const m = GX.z / GX.k;
+  cam.style.transform = `translate3d(${Math.round((.5 - P[0]) * GX.fw * m)}px, ${Math.round((.47 - P[1]) * GX.fh * m)}px, 0) scale(${m})`;
+  el.classList.add('macro');
 }
-function gsFit() {   // рамка телефона: страница внутри свёрстана на настоящую ширину экрана и уменьшена целиком
-  const box = $('#gsend .gs-ph'), fr = $('#gsend .gs-fr'), f = GS.fr; if (!box || !fr || !f) return;
-  const LW = 390, LH = 800, h = Math.max(200, Math.min(box.clientHeight, (box.clientWidth - 56) * LH / LW)), k = h / LH;
-  fr.style.width = (LW * k).toFixed(1) + 'px'; fr.style.height = h.toFixed(1) + 'px'; fr.style.borderRadius = (38 * k).toFixed(1) + 'px';
-  f.style.width = LW + 'px'; f.style.height = LH + 'px'; f.style.transform = `scale(${k.toFixed(4)})`;
+/* рамка — экран телефона: страница внутри свёрстана на настоящую ширину экрана (390), но в z раз крупнее, и уменьшена целиком до места в сцене.
+   Размеры и место рамки — целые (ширина и высота чётные): в макро она встаёт пиксель в пиксель */
+function gxPhone(on, keep) {
+  const f = GX.frm, c = GX.cam; if (!f) return;
+  if (!on) { f.style.cssText = ''; c.style.transform = c.style.transformOrigin = ''; return; }
+  const LW = 390, LH = 800, MS = 2.1, cw = c.clientWidth, ch = c.clientHeight, h = Math.max(200, Math.min(ch, (cw - 56) * LH / LW)), k = h / LH;
+  const z = keep ? GX.z : Math.max(1, Math.round(LW * k * MS / 2) * 2 / LW), w2 = Math.round(LW * z / 2), h2 = Math.round(LH * z / 2), ox = Math.round(cw / 2), oy = Math.round(ch / 2);
+  Object.assign(GX, { k, z, fw: LW * k, fh: h });
+  c.style.transformOrigin = `${ox}px ${oy}px`;
+  f.style.left = ox + 'px'; f.style.top = oy + 'px'; f.style.width = w2 * 2 + 'px'; f.style.height = h2 * 2 + 'px'; f.style.margin = `${-h2}px 0 0 ${-w2}px`;
+  f.style.transform = `scale(${(k / z).toFixed(7)})`; f.style.borderRadius = (38 * z).toFixed(1) + 'px'; f.style.setProperty('--u', (z / k).toFixed(3) + 'px');
 }
 function gsClose() {
-  clearTimeout(GS.t); clearTimeout(GS.t2); frameDrop(GS.pk); frameDrop(GS.fr);
-  Object.assign(GS, { o: null, pk: null, fr: null, loaded: false, packed: false, shown: false, lready: false, capEnd: false });
-  const el = $('#gsend'); if (el && el.classList.contains('open')) { el.className = ''; el.innerHTML = ''; syncBack(); setTimeout(gstWarm, 1500); }
+  clearTimeout(GS.t); clearTimeout(GS.t2); clearTimeout(GS.t3); const was = GS.on;
+  Object.assign(GS, { o: null, on: false, packed: false, shown: false, lready: false, capEnd: false });
+  const el = $('#gsend'), bk = $('#gsbk'); if (bk) bk.remove();
+  if (el && el.classList.contains('open')) { el.className = ''; el.innerHTML = ''; syncBack(); }
+  if (GX.box && !GX.host) { GX.box.className = 'gx'; gxPhone(false); if (was) gxMode('card', { vip: 0 }); }   // рамка остаётся: встаёт в положение окна подарка и замирает
 }
 window.addEventListener('message', e => {   // от страницы подарка в рамке
-  if (typeof e.data !== 'string' || e.data.indexOf('gift-look:') !== 0) return; const m = e.data.slice(10);
-  if (GST.pre && e.source === GST.pre.fr.contentWindow) { if (m === 'ready') GST.pre.ready = true; else if (m === 'fail') { gstPreDrop(); GST.warmed = true; } if (!GST.use) return; }
-  if (GST.fr && e.source === GST.fr.contentWindow) { if (m === 'ready' && GST.host && !GST.use) { GST.host.classList.add('on'); gqPaint(true); } else if (m === 'step:1' || m === 'step:-1') gqStep(+m.slice(5)); else if (m === 'hit') haptic('light'); return; }
-  if (GS.pk && e.source === GS.pk.contentWindow) { const el = $('#gsend.open');
-    if (m === 'ready' && el) { el.classList.remove('plain'); el.classList.add('w3'); } else if (m === 'packed') gsPacked(GS.o); else if (m === 'fail') { frameDrop(GS.pk); GS.pk = null; gsPacked(GS.o); } return; }
-  if (GS.fr && e.source === GS.fr.contentWindow) { if (m === 'loaded') { GS.loaded = true; gsStep(); } else if (m === 'ready') { GS.lready = true; gsShow(); } else if (m.indexOf('cam:') === 0) gsCam(m.slice(4)); }
+  if (typeof e.data !== 'string' || e.data.indexOf('gift-look:') !== 0 || !GX.fr || e.source !== GX.fr.contentWindow) return; const m = e.data.slice(10), el = $('#gsend.open');
+  if (m.indexOf('ready') === 0) { const first = !GX.ok; GX.ok = true;
+    if (first) { if (GX.host) gstGo(); else if (el && !GS.on) gsPack(); }
+    if (m === 'ready:look' && el && GS.shown) { GS.lready = true; gsShow(); } return; }
+  if (m === 'fail') { GX.fail = true; gxDrop(); if (el) gsPacked(GS.o); return; }   // 3D нет — остаётся значок подарка
+  if (m === 'lost') { const h = GX.host, hm = GX.hmode; if (el) gsClose(); gxDrop(); if (h && h.isConnected && SH.open) gstMount(hm); else gxWarm(); return; }   // система забрала 3D-контекст — рамка собирается заново
+  if (GX.host) { if (m === 'step:1' || m === 'step:-1') gqStep(+m.slice(5)); else if (m === 'hit') haptic('light'); return; }
+  if (!el) return;
+  if (m === 'packed') gsPacked(GS.o); else if (m === 'pk:touch' || m === 'pk:clap') haptic(m === 'pk:clap' ? 'medium' : 'light'); else if (m.indexOf('cam:') === 0) gsCam(m.slice(4));
 });
-window.addEventListener('resize', () => { if ($('#gsend.open')) gsFit(); });
+window.addEventListener('resize', () => { if ($('#gsend.open') && GX.box && GX.box.classList.contains('phone')) gxPhone(true, true); });
 
 /* ---------------- подарочный срок (core.giftpay_*) ----------------
    Клиент оплачивает другому человеку 1, 3 или 12 месяцев: в окне тарифа переключатель «себе / в подарок» (значки человек и подарок).
@@ -1214,7 +1253,7 @@ function gpSendScene(el) {
   const note = ($('#gp-note') || {}).value || '';
   const native = !!(navigator.share || (APP && NATIVE.share)), tgS = !native && !!(tg && tg.shareMessage && tg.isVersionAtLeast && tg.isVersionAtLeast('8.0'));
   let r = null;
-  const o = { url: x.link, wait: true, copy: () => copy(gpMsg(x, note)),
+  const o = { url: x.link, wait: true, vip: x.months, d: { paid: true, months: x.months, note: note.trim(), from: x.sign || '' }, copy: () => copy(gpMsg(x, note)),
     send: () => { if (!r) return;
       if (r.id && tgS) tg.shareMessage(r.id, sent => { if (sent) { haptic('ok'); toast('Подарок отправлен', 'check'); } });
       else sendText(r.text + '\n\n' + r.link);
@@ -3324,7 +3363,7 @@ function introOpen() {
   IN.slides = introSlides(); IN.i = -1; IN.st = 0; IN.paused = false; IN.closing = false;
   const el = introEl();
   if (IN.w) { IN.w.stop(); IN.w = null; }
-  gstStop(); gsClose(); iwStop();
+  gstStop(); gsClose(); gxDrop(); iwStop();
   el.innerHTML = `<div class="ib"><div class="ib-floor"><i></i></div><canvas class="ib-cv" aria-hidden="true"></canvas><div class="ib-st"><div class="in-cap ib-cap"></div><div class="ib-grid"></div></div></div><div class="in-vig"></div>
     <div class="in-top"><div class="in-bars">${IN.slides.map(() => '<i><b></b></i>').join('')}</div><button class="in-skip" data-act="intro-skip">Пропустить</button></div>`;
   el.classList.remove('closing', 'loading', 'fin', 'fin-out'); el.classList.add('open', 'w3');
@@ -3928,7 +3967,7 @@ function appStart(el) {
 /* фон стартового экрана — та же 3D-сцена значков, что в интро, каруселью (iconWorld 'bg'); без 3D экран просто без фона */
 function iwStop() { if (IW.w) { try { IW.w.stop(); } catch (e) { /* уже */ } } IW.w = null; IW.host = null; }
 function iwStart(cv) {
-  iwStop(); if (!cv) return; IW.host = cv;
+  iwStop(); if (!cv) return; gxDrop(); IW.host = cv;
   loadThree().then(() => { if (IW.host !== cv || !cv.isConnected || $('#intro.open')) return;
     try { IW.w = iconWorld(cv, { mode: 'bg', ids: introSlides().reduce((a, x) => a.concat(x.ids), []) }); cv.classList.add('on'); } catch (e) { IW.w = null; } }).catch(() => {});
 }
