@@ -951,15 +951,37 @@ function giftSheet() {
    включения VPN, когда всё заработало). Окно: одна строка и «Отправить» — меню телефона (Max, WhatsApp, SMS…). */
 const giftCta = st => st === 'ok' && giftCan() ? `<div class="gift-cta"><button class="pill dark gift-btn" data-act="gift-quick"><i class="gb-ic">${ic('gift', 's')}</i>Подарить близкому</button></div>` : '';   // под кругом и строкой VPN
 const giftCan = () => { const g = S.me && S.me.gift; return !!(g && g.on && g.can && !S.me.sub.own && !S.me.sub.unlim && !S.me.user.gift_from); };
+/* Окно «Подарить близкому» — одна карта-подарок в двух исполнениях (gift.html?card=1 в рамке, та же карта, что получит друг):
+   «Неделя» — стальная, бесплатная → «Отправить»; «VIP» — чёрный металл с лаймовой гравировкой, номинал 1/3/6/12 месяцев
+   (S.me.giftpay.tariffs) листается свайпом или колесом по карте и стрелками, под картой — цена → «Оплатить» (обычный путь подарочного срока).
+   Исполнение переключают два значка (подарок / корона). Окно не перерисовывается: меняются карта и подписи. */
+const GQ = { vip: false, i: 0 };
+const gqList = () => gpCan() ? [...gpTariffs()].sort((a, b) => a.days - b.days) : [];
+const gqMonths = t => Math.max(1, Math.round(t.days / 30));
 function giftQuick() {
   const g = S.me.gift; if (!giftCan()) return giftSheet();
-  sheet(`<div class="gq">${gstHtml()}<h2>Подарить близкому</h2>
-    <p class="gq-t">Друг или близкий получит неделю VPN бесплатно</p>
-    ${g.first ? `<p class="gq-b">+${g.first} ${daysW(g.first)} вам, когда он оформит подписку</p>` : ''}
-    <div class="cta-wrap"><button class="pill" data-act="gift-send">${ic('send', 's')}Отправить</button></div>
+  const l = gqList(); GQ.vip = false; GQ.i = Math.max(0, l.findIndex(t => t.days >= 85 && t.days <= 95));
+  sheet(`<div class="gq gq-card">${gstHtml()}
+    ${l.length ? `<div class="gp-sw gq-sw" data-to="0"><i class="gp-th"></i><button class="on" data-act="gq-kind" data-k="week" aria-pressed="true" aria-label="Неделя">${ic('gift')}</button><button data-act="gq-kind" data-k="vip" aria-pressed="false" aria-label="VIP">${ic('crown')}</button></div>` : ''}
+    <h2>Подарить близкому</h2>
+    <div class="gq-week"><p class="gq-t">Друг или близкий получит неделю VPN бесплатно</p>
+      ${g.first ? `<p class="gq-b">+${g.first} ${daysW(g.first)} вам, когда он оформит подписку</p>` : ''}</div>
+    <div class="gq-vip"><button class="icb" data-act="gq-step" data-d="-1" aria-label="Меньше">${ic('chev', 's')}</button><span class="gq-nom"><b></b><small class="num"></small></span><button class="icb" data-act="gq-step" data-d="1" aria-label="Больше">${ic('chev', 's')}</button></div>
+    <div class="cta-wrap"><button class="pill gq-go" data-act="gift-send">${ic('send', 's')}Отправить</button></div>
     ${g.friends.length ? `<button class="lnk gq-more" data-act="gift-open">Мои друзья · ${g.friends.length}</button>` : ''}</div>`);
-  gstMount();
+  gstMount('card');
 }
+function gqPaint(tell) {   // подписи и кнопка под картой; tell — сообщить карте новый номинал (она перебьёт гравировку)
+  const root = $('#sheet .gq-card'), l = gqList(); if (!root) return;
+  const t = l[Math.max(0, Math.min(l.length - 1, GQ.i))], vip = GQ.vip && !!t, sw = $('.gq-sw', root), go = $('.gq-go', root);
+  root.classList.toggle('vip', vip);
+  if (sw) { sw.classList.toggle('on-gift', vip); sw.querySelectorAll('button').forEach(b => { const on = (b.dataset.k === 'vip') === vip; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
+  if (vip) { const m = gqMonths(t); $('.gq-nom b', root).textContent = `${m} ${monthsW(m)}`; $('.gq-nom small', root).textContent = rub(t.price);
+    go.dataset.act = 'gq-pay'; go.innerHTML = `${ic('gift', 's')}Оплатить ${rub(t.price)}`; }
+  else { go.dataset.act = 'gift-send'; go.innerHTML = `${ic('send', 's')}Отправить`; }
+  if (tell && GST.fr) { try { GST.fr.contentWindow.postMessage('gift-look:card:' + (vip ? gqMonths(t) : 0), '*'); } catch (e) { /* нет */ } }
+}
+function gqStep(d) { const l = gqList(); if (!GQ.vip || !l.length) return; const i = Math.max(0, Math.min(l.length - 1, GQ.i + d)); if (i === GQ.i) return haptic('light'); GQ.i = i; hapticSel(); gqPaint(true); }
 /* «Отправить» / «Подарить неделю»: сначала сцена упаковки и показ страницы получателя (gsOpen), отправка — её кнопкой.
    Движение выключено (REDUCED) — без сцены, сразу отправка. via — прежний путь кнопки: giftSendNow (меню телефона) или giftShare (Telegram) */
 function giftSend(el, via = giftSendNow) {
@@ -1014,8 +1036,8 @@ const frameDrop = fr => { if (!fr) return; try { fr.src = 'about:blank'; } catch
 const GST = { fr: null, host: null, iv: 0 };
 const gstHtml = () => `<div class="gst"><div class="gq-ic"><span class="gq-halo"></span>${ic('gift')}</div></div>`;
 function gstStop() { clearInterval(GST.iv); frameDrop(GST.fr); if (GST.host) GST.host.classList.remove('on'); GST.fr = GST.host = null; }
-function gstMount() {
-  gstStop(); const host = $('#sheet .gst'), g = S.me.gift, u = host && g ? giftUrl(g.page, 'box') : '';
+function gstMount(mode = 'box') {
+  gstStop(); const host = $('#sheet .gst'), g = S.me.gift, u = host && g ? giftUrl(g.page, mode) : '';
   if (!u || $('#intro.open') || $('#gsend.open') || IW.w) return;   // WebGL-контекст в приложении один
   GST.host = host; GST.fr = giftFrame(u, 'gst-if'); host.appendChild(GST.fr);
   GST.iv = setInterval(() => { if (!host.isConnected || !$('#sheet').classList.contains('open')) gstStop(); }, 300);
@@ -1062,7 +1084,7 @@ function gsClose() {
 }
 window.addEventListener('message', e => {   // от страницы подарка в рамке
   if (typeof e.data !== 'string' || e.data.indexOf('gift-look:') !== 0) return; const m = e.data.slice(10);
-  if (GST.fr && e.source === GST.fr.contentWindow) { if (m === 'ready' && GST.host) GST.host.classList.add('on'); return; }
+  if (GST.fr && e.source === GST.fr.contentWindow) { if (m === 'ready' && GST.host) { GST.host.classList.add('on'); gqPaint(true); } else if (m === 'step:1' || m === 'step:-1') gqStep(+m.slice(5)); return; }
   if (GS.pk && e.source === GS.pk.contentWindow) { const el = $('#gsend.open');
     if (m === 'ready' && el) { el.classList.remove('plain'); el.classList.add('w3'); } else if (m === 'packed') gsPacked(GS.o); else if (m === 'fail') { frameDrop(GS.pk); GS.pk = null; gsPacked(GS.o); } return; }
   if (GS.fr && e.source === GS.fr.contentWindow && m === 'loaded') { GS.loaded = true; gsStep(); }
@@ -2874,6 +2896,9 @@ const A = {
   'gift-open': () => { haptic(); giftSheet(); },
   'gift-quick': () => { haptic(); giftQuick(); },
   'gift-send': el => giftSend(el), 'gift-give': el => giftSend(el, giftShare),
+  'gq-kind': el => { const v = el.dataset.k === 'vip'; if (GQ.vip === v) return; GQ.vip = v; hapticSel(); gqPaint(true); },
+  'gq-step': el => gqStep(+el.dataset.d),
+  'gq-pay': () => { const t = gqList()[GQ.i]; if (!t) return; S.gpMode = 'gift'; S.gpT = t.id; S.gpTo = ''; payOpen({ tariffId: t.id, gift: true, to: '' }); },
   'gs-close': () => { haptic(); gsClose(); },
   'gs-go': el => { const o = GS.o; if (!o || el.disabled) return; o.send(el); setTimeout(() => { if (GS.o === o) gsClose(); }, 900); },   // отправка — прямо в обработчике нажатия: меню телефона требует жеста
   'gs-copy': el => { if (!GS.o || !GS.o.copy) return; GS.o.copy(el); cpFlash(el); haptic('ok'); },

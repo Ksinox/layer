@@ -1788,8 +1788,8 @@ button.nt:active { background: var(--surface-2); }
 .gs-fr { position: relative; overflow: hidden; background: #08080a; opacity: 0; transform: translateY(-34px) scale(.8); transform-origin: 50% 30%;
   box-shadow: 0 0 0 1px rgba(255, 255, 255, .14), 0 0 0 7px #121216, 0 0 0 8px rgba(255, 255, 255, .07), 0 30px 70px rgba(0, 0, 0, .65), 0 0 90px rgba(184, 243, 60, .13);
   transition: opacity .5s var(--ease) .3s, transform .8s var(--ease) .3s; }
-.gs-if { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; background: #08080a; }
-#gsend.ph .gs-fr { opacity: 1; transform: none; pointer-events: auto; }
+.gs-if { position: absolute; left: 0; top: 0; border: 0; pointer-events: none; transform-origin: 0 0; background: #08080a; }
+#gsend.ph .gs-fr { opacity: 1; transform: none; }   /* рамка — показ, а не интерфейс: касаний не принимает; живая кнопка одна — «Отправить» под ней */
 .gs-bar { position: absolute; z-index: 2; left: 16px; right: 16px; bottom: calc(var(--safe-bottom) + 22px); max-width: 448px; margin: 0 auto; opacity: 0; transform: translateY(18px);
   pointer-events: none; transition: opacity .5s var(--ease), transform .6s var(--ease); }
 .gs-bar .pill { flex: 1; }
@@ -1891,3 +1891,19 @@ body.pv.ap-start #view > .screen > .pg { min-height: calc(100dvh - var(--content
 .fin-c { --lw: clamp(132px, 38vw, 150px); }
 .fin-wm { margin-top: 14px; }
 .fin-wm img.b-wm { width: var(--lw); height: auto; }   /* надпись — ровно по ширине знака, как в brand/logo-full.png */
+
+/* окно «Подарить близкому»: карта-подарок, исполнения «Неделя / VIP», номинал и цена */
+.gq-card .gst { height: 232px; }
+.gq-sw { width: max-content; margin: 0 auto 12px; }
+.gq-card .gq-vip { display: none; align-items: center; justify-content: center; gap: 14px; margin: 2px 0 0; }
+.gq-card.vip .gq-vip { display: flex; }
+.gq-card.vip .gq-week { display: none; }
+.gq-vip .icb { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: var(--dim); background: var(--surface); border: 1px solid var(--line); transition: transform .18s var(--ease), color .2s; }
+.gq-vip .icb:active { transform: scale(.9); color: var(--text); }
+.gq-vip .icb:first-child svg { transform: rotate(180deg); }
+.gq-nom { min-width: 150px; text-align: center; }
+.gq-nom b { display: block; font-size: 17px; font-weight: 700; }
+.gq-nom small { display: block; margin-top: 2px; font-size: 22px; font-weight: 800; letter-spacing: -.02em; color: var(--accent); text-shadow: 0 0 18px rgba(184, 243, 60, .35); }
+
+.gq-sw:not(.on-gift) [data-k=week] { color: var(--text); }
+.gq-sw.on-gift [data-k=vip] { color: var(--accent-ink); }
