@@ -1755,3 +1755,11 @@ button.nt:active { background: var(--surface-2); }
   .gp-th, .gp-sw button { transition: none; }
   .gp-sw.on-gift [data-m=gift] svg, .gp-tl.in .tariff, .ring .from, .gp-ready .gp-ic svg, .gp-s .gp-msg { animation: none; }
 }
+
+/* воронка подарков (админ): полоса — доля от самого большого шага, растёт по очереди; цифры — барабаны */
+.fn-bar { display: block; height: 4px; margin-top: 8px; border-radius: 2px; background: rgba(255, 255, 255, .06); overflow: hidden; }
+.fn-bar b { display: block; height: 100%; width: calc(var(--w) * 100%); min-width: 4px; border-radius: inherit; background: var(--accent);
+  box-shadow: 0 0 10px rgba(var(--glow), .45); transform-origin: left center; animation: fnGrow .9s var(--ease) both; animation-delay: calc(var(--k) * 90ms + 120ms); }
+.fn-bar.z b { min-width: 0; }
+@keyframes fnGrow { from { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .fn-bar b { animation: none; } }

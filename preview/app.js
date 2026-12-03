@@ -954,7 +954,7 @@ function giftQuick() {
 }
 function giftSend(el) {   // меню телефона, где оно есть (iPhone, браузер, APK 0.2.4+); в Telegram на Android — окно выбора чата Telegram
   const g = S.me.gift, text = 'Дарю тебе неделю LAYER TEAM бесплатно — открой ссылку:\n' + (g.page || g.link);   // страница подарка: открывается в браузере, Telegram другу не нужен
-  if (navigator.share || (APP && NATIVE.share)) { sendText(text); setTimeout(() => SH.open && sheetClose(), 600); return; }
+  if (navigator.share || (APP && NATIVE.share)) { api('/api/gift/sent', { method: 'POST' }).catch(() => {}); sendText(text); setTimeout(() => SH.open && sheetClose(), 600); return; }
   giftShare(el);
 }
 /* после первого включения VPN, когда сервер ответил (рукопожатие), — один раз через полминуты предложить подарить */
@@ -962,7 +962,7 @@ function giftWowArm() {
   if (LS.get('giftWow')) return;
   setTimeout(() => {
     const v = appJ('vpnState', {});
-    if (v.state !== 'on' || !(v.hs > 0) || !giftCan() || S.stack.length || SH.open || $('#flow.open') || !appHere()) return;
+    if (v.state !== 'on' || !(v.hs > 0) || !giftCan() || S.stack.length || SH.open || $('#flow.open') || $('#intro.open') || !appHere()) return;
     LS.set('giftWow', '1'); LS.set('giftAsked', '1'); haptic('light'); giftQuick();
   }, 25000);
 }
@@ -971,7 +971,7 @@ function giftNudge() {   // один раз: VPN работает уже сут�
   const since = +LS.get('okSince'); if (!since) { LS.set('okSince', Date.now()); return; }
   if (LS.get('giftAsked') || Date.now() - since < 864e5) return;
   LS.set('giftAsked', '1');
-  setTimeout(() => { if (!S.stack.length && !SH.open && !$('#flow.open')) giftQuick(); }, 1400);
+  setTimeout(() => { if (!S.stack.length && !SH.open && !$('#flow.open') && !$('#intro.open')) giftQuick(); }, 1400);
 }
 const giftShare = el => busy(el, async () => {
   const r = await api('/api/gift/share', { method: 'POST' });
@@ -1008,7 +1008,7 @@ function gpPlanSheet(burst) {
   const cur = list.find(t => t.id === S.gpT), base = Math.max(...list.map(t => t.price / t.days));
   sheet(`${gpHead(to ? 'Продлить подарок' : 'В подарок', true)}
     ${to ? `<p class="sub">${esc(to.name)}${to.exp ? ' · до ' + dLong(to.exp) : ''}</p>` : ''}
-    <div class="gp-tl ${burst ? 'in' : ''}">${list.map((t, i) => { const save = Math.round((1 - t.price / t.days / base) * 100), pm = Math.round(t.price / t.days * 30);
+    <div class="gp-tl ${burst ? 'in' : ''}">${[...list].reverse().map((t, i) => { const save = Math.round((1 - t.price / t.days / base) * 100), pm = Math.round(t.price / t.days * 30);
       return `<button class="tariff ${t.id === cur.id ? 'on' : ''}" style="--i:${i}" data-act="gp-pick" data-id="${t.id}"><span class="radio">${ic('check', 'xs')}</span>
         <span class="t"><b>${esc(t.title)}${save >= 3 ? `<span class="badge">−${save}%</span>` : ''}</b><small>${t.days} ${daysW(t.days)}</small></span>
         <span class="p num"><b>${rub(t.price)}</b>${t.days > 45 ? `<small>${rub(pm)} / мес</small>` : ''}</span></button>`; }).join('')}</div>
@@ -1221,13 +1221,14 @@ function planSheet(kind) {
   S.planKind = kind;
   if (S.gpMode === 'gift' && gpCan()) return gpPlanSheet();   // переключатель «в подарок»
   if (!tiers.includes(S.planDev)) S.planDev = tiers.includes(sub.max_devices) ? sub.max_devices : tiers[0];
-  const list = tierList(S.planDev);
-  if (!list.find(t => t.id === S.tariff)) S.tariff = (list.find(t => t.days === (sub.period_days || 30)) || list[0]).id;
+  const list = tierList(S.planDev);   // якорь — первая строка: сроки от года к месяцу, выбраны 3 месяца (или свой срок, если он длиннее)
+  if (!list.find(t => t.id === S.tariff)) { const want = Math.max(90, sub.period_days || 0);
+    S.tariff = (list.find(t => t.days === want) || list.find(t => t.days >= 85) || list[list.length - 1]).id; }
   const cur = list.find(t => t.id === S.tariff), base = Math.max(...list.map(t => t.price / t.days)), tooMany = sub.devices.length > S.planDev;
   sheet(`${gpHead(kind === 'buy' ? 'Выберите тариф' : 'Продление', false)}
     ${kind !== 'buy' && sub.active && sub.exp > Date.now() ? `<p class="sub">сейчас до ${dLong(sub.exp)}</p>` : ''}
     ${tiers.length > 1 ? `<div class="seg">${tiers.map(n => `<button class="${n === S.planDev ? 'on' : ''}" data-act="plan-dev" data-n="${n}">${n === 1 ? '1 устройство' : 'До ' + n + ' ' + devW(n)}</button>`).join('')}</div>` : ''}
-    ${list.map(t => { const save = Math.round((1 - t.price / t.days / base) * 100), pm = Math.round(t.price / t.days * 30);
+    ${[...list].reverse().map(t => { const save = Math.round((1 - t.price / t.days / base) * 100), pm = Math.round(t.price / t.days * 30);
       return `<button class="tariff ${t.id === S.tariff ? 'on' : ''}" data-act="pick" data-id="${t.id}"><span class="radio">${ic('check', 'xs')}</span>
         <span class="t"><b>${esc(t.title)}${save >= 3 ? `<span class="badge">−${save}%</span>` : ''}</b><small>${t.days} ${daysW(t.days)}</small></span>
         <span class="p num"><b>${rub(t.price)}</b>${t.days > 45 ? `<small>${rub(pm)} / мес</small>` : ''}</span></button>`; }).join('')}
@@ -1980,8 +1981,23 @@ function todayDraw(el, ov, us, th) {
         <div class="tile"><span class="k">Активных</span><span class="v num">${roll('s-act', stats.active, true)}<small> из ${stats.total}</small></span></div>
         <div class="tile"><span class="k">Доход за 30 дней</span><span class="v num">${rubR('s-inc', stats.income30, true)}</span></div></div>
       <div class="group" style="margin-top:10px">
-        ${row('users', 'Ждут доступа', '', `<span class="num">${waiting}</span>`, 'clients-new')}</div>`;
+        ${row('users', 'Ждут доступа', '', `<span class="num">${waiting}</span>`, 'clients-new')}
+        ${ov.funnel ? row('gift', 'Подарки · 30 дней', '', `<span class="num">${ov.funnel.week.sent + ov.funnel.paid.bought}</span>`, 'a-funnel') : ''}</div>`;
   animateRings(td);
+}
+/* Воронка подарков за 30 дней: на каждом шаге — сколько дошло. Полоса — доля от самого большого шага, растёт по очереди;
+   цифры — барабаны. Неделя другу: «Отправить» → открыл страницу → принял → VPN заработал → оплатил. Подарочный срок — свой путь. */
+function funnelSheet() {
+  const f = S.overview && S.overview.funnel; if (!f) return;
+  const part = (steps, k0) => { const mx = Math.max(1, ...steps.map(x => x[2]));
+    return steps.map(([icon, title, n], i) => row(icon, title, `<i class="fn-bar ${n ? '' : 'z'}" style="--w:${(n / mx).toFixed(3)};--k:${k0 + i}"><b></b></i>`,
+      `<span class="num">${roll('fn-' + (k0 + i), n, true)}</span>`)).join(''); };
+  const w = f.week, p = f.paid;
+  sheet(`<h2>Подарки</h2><p class="sub">за ${f.days} ${daysW(f.days)}</p>
+    <div class="cap">Неделя другу${w.senders ? ` · дарили ${w.senders}` : ''}</div><div class="group fn">${part([['send', 'Отправили', w.sent], ['eye', 'Открыли', w.opened],
+      [['gift', 'acc'], 'Приняли', w.took], ['bolt', 'Включили VPN', w.on], [['check', 'acc'], 'Оплатили', w.paid]], 0)}</div>
+    <div class="cap">Подарочный срок</div><div class="group fn">${part([['wallet', 'Оплатили', p.bought], ['send', 'Отправили', p.sent],
+      ['eye', 'Открыли', p.opened], [['check', 'acc'], 'Получили', p.took]], 5)}</div>`);
 }
 async function payDecide(btn) {
   await busy(btn, async () => { const r = await api('/api/admin/payment/' + btn.dataset.id, { body: { action: btn.dataset.a } }); haptic('ok'); toast(r.result, 'check'); await reloadMe(); go(S.tab, true); });
@@ -2739,6 +2755,7 @@ const A = {
   'a-users': () => push(pgUsers), 'a-guides': () => push(pgGuides), 'a-split': () => push(pgSplit), 'a-news': () => push(pgNews), 'a-settings': () => push(pgSettings),
   'a-user': el => push(pgUser(el.dataset.key)),
   'a-gift': () => push(pgGiftAdmin),
+  'a-funnel': () => { haptic(); funnelSheet(); },
   'a-apk': () => apkSheet(),
   'apk-me': () => apkMeSheet(),
   'apk-me-dl': () => { const d = S.apkMe; if (!d || !d.url) return;   // код — сразу в буфер: в приложении он подставится сам
@@ -3094,19 +3111,16 @@ const EZ = { out: x => 1 - Math.pow(1 - x, 3), in: x => x * x * x, inOut: x => x
 const cl01 = x => x < 0 ? 0 : x > 1 ? 1 : x;
 const seg = (t, a, b) => cl01((t - a) / (b - a));   // доля пути внутри отрезка времени [a, b]
 const REDUCED = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-const NUMW = { 2: 'двумя', 3: 'тремя', 4: 'четырьмя', 5: 'пятью' };
 let threeP = null;
 const loadThree = () => threeP || (threeP = new Promise((ok, no) => {
   if (window.THREE) return ok();
   const s = document.createElement('script'); s.src = 'vendor/three.min.js?v=158'; s.onload = () => window.THREE ? ok() : no(new Error('3d')); s.onerror = () => { threeP = null; no(new Error('3d')); };
   document.head.appendChild(s); }));
 
-function introSlides() {
-  const g = S.me.gift || {}, s = [
+function introSlides() {   // две сцены: сервер только для своих и банки без выключения (сцену «дарите близким» заменило окно подарка)
+  return [
     { dur: 27, t: 'Сервер не на сотню человек', d: 'На обычных VPN один сервер делят сто и больше человек — отсюда тормоза. У нас — закрытый клуб: на сервере только свои, поэтому скорость всегда хорошая.' },
     { dur: 26, t: 'Банки работают с VPN', d: APP ? 'Раздельное туннелирование уже встроено в приложение: Wildberries, Ozon, банки и Госуслуги сами идут напрямую, а всё остальное — через VPN. Выключать его больше не придётся. А российские приложения не видят наш сервер — поэтому его не блокируют, и он не глючит.' : 'Мы даём специальный файл для AmneziaVPN: с ним Wildberries, Ozon, банки и Госуслуги идут напрямую, а всё остальное — через VPN. Выключать его больше не придётся. А российские сайты не видят наш сервер — поэтому его не блокируют, и он не глючит.' }];
-  if (g.on) s.push({ dur: 17, t: 'Дарите VPN близким', d: `Подарите другу неделю бесплатного доступа. Он оформит подписку — вам +${g.first || 30} ${daysW(g.first || 30)}. А с ${NUMW[g.goal] || g.goal || 4} друзьями VPN для вас бесплатный.` });
-  return s;
 }
 function introOpen() {
   IN.slides = introSlides(); IN.i = -1; IN.st = 0; IN.paused = false; IN.closing = false;
@@ -3296,7 +3310,7 @@ function introWorld3(cv, hud, nSt) {
   const A = V(0, 0, 0), B = V(620, 0, -760), S2 = V(1180, 0, -1520), S3 = V(520, 0, -2380);
   const ST = [{ t: 0, f: 1 }, { t: 0, f: 0 }, { t: 0, f: 0 }].slice(0, Math.max(1, nSt));
 
-  // ===== сцена 1: стартовый кадр «Спасибо, что выбрали лучший VPN» → общий план — «Чужой VPN и наш» стоят рядом → камера подлетает к чужому → люди по одному, потом толпа
+  // ===== сцена 1: стартовый кадр «Чем мы отличаемся от обычных VPN» → общий план — «Чужой VPN и наш» стоят рядом → камера подлетает к чужому → люди по одному, потом толпа
   //   → «отсюда тормоза» → «А у нас —» камера улетает к нашему → «закрытый клуб»: свои встают ровным кругом, у каждого свой канал к серверу
   //   → «скорость всегда хорошая». Своих не горстка (выглядело бы «никто не покупает»), а живой клуб без толпы
   const server = (pos, color, text, txtColor, logo) => {   // logo — наш: на лицевой стороне знак логотипа, под ним название
@@ -3358,8 +3372,7 @@ function introWorld3(cv, hud, nSt) {
   // стартовый кадр: спасибо и обещание — потом уже сами серверы
   const O1 = 4.8;
   // логотип — герой кадра: сначала только он (знак, следом фирменная надпись), подписи — под ним и мельче
-  cap(0, 'Спасибо, что выбрали | *лучший* *VPN*', 1.0, 2.75, { cls: 'lo' });
-  cap(0, 'А вот почему мы *лучше*', 3.0, 4.7, { cls: 'lo' });
+  cap(0, 'Чем мы отличаемся | от *обычных* *VPN*', 1.0, 4.7, { cls: 'lo' });
   const hLogo = he(0, 'logo', '<div class="lg-mk mk-sh"><img src="brand/mark-lime-hd.png" alt=""></div><img class="lg-wm" src="brand/wordmark.png" alt="">'),
     hMk = hLogo.e.firstChild, hWm = hLogo.e.lastChild;
   const cap0 = (txt, a, b) => cap(0, txt, a, b, { off: O1 });
@@ -4313,7 +4326,10 @@ function pvBar() { /* полоса превью сверху: чья роль, �
     const open = RQ.get('open'), adm = isAdm();
     go(adm ? 'today' : 'home', true);
     const INTRO_LIVE = true;   // интро утверждено 30.11: показываем один раз при первом открытии и в рабочей версии
-    if ((PREVIEW || INTRO_LIVE) && !adm && !open && !LS.get(INTRO_KEY)) introOpen();   // первое открытие — интро: чем наш VPN лучше
+    // интро — один раз: новому (ещё без ключа) — сразу, чем мы отличаемся; у кого ключ уже есть — после того, как VPN заработал,
+    // а не между подарком и первым включением
+    const inSt = adm ? '' : cState();
+    if ((PREVIEW || INTRO_LIVE) && !adm && !open && !LS.get(INTRO_KEY) && (inSt === 'new' || inSt === 'ok')) introOpen();
     if (open === 'connect' && !adm && cState() === 'fresh') flowStart();
     else if (open === 'split' && !adm && S.me.split.has_file) splitSheet();
     else if (open === 'support') push(pgSupport);
