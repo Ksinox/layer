@@ -945,9 +945,7 @@ function giftSheet() {
     ${g.bonus ? `<p class="gf-cap">Уже получено за друзей: ${g.bonus} ${daysW(g.bonus)}</p>` : ''}
     <div class="cta-wrap">${g.can ? `<div class="cta-ic"><button class="pill" data-act="gift-give">${ic('gift', 's')}Подарить неделю</button>
       <button class="cpb icb" data-act="gift-copy" aria-label="Скопировать ссылку" title="Скопировать ссылку">${ic('copy')}${ic('check')}</button>${g.save && canDl() ? `<button class="icb" data-act="gift-save" aria-label="Сохранить открытку" title="Сохранить открытку">${ic('download')}</button>` : ''}</div>` : `<div class="note">${esc(g.why)}</div>`}</div>`);
-  // сцена показывает правила на деле: друзья с подпиской уже светятся, остальным летят билетики; корона горит, когда VPN стал бесплатным
-  const fr = g.friends.filter(f => f.active).sort((a, b) => (b.paid - a.paid) || (a.since - b.since));
-  gstMount({ friends: g.goal, lit: Array.from({ length: g.goal }, (_, i) => !!fr[i]), crown: !!g.free });
+  gstMount();
 }
 /* «Подарить близкому»: человек сам видит, что может подарить неделю своим (кнопка у круга дней и один раз — после первого
    включения VPN, когда всё заработало). Окно: одна строка и «Отправить» — меню телефона (Max, WhatsApp, SMS…). */
@@ -960,14 +958,14 @@ function giftQuick() {
     ${g.first ? `<p class="gq-b">+${g.first} ${daysW(g.first)} вам, когда он оформит подписку</p>` : ''}
     <div class="cta-wrap"><button class="pill" data-act="gift-send">${ic('send', 's')}Отправить</button></div>
     ${g.friends.length ? `<button class="lnk gq-more" data-act="gift-open">Мои друзья · ${g.friends.length}</button>` : ''}</div>`);
-  gstMount({ friends: 4 });
+  gstMount();
 }
 /* «Отправить» / «Подарить неделю»: сначала сцена упаковки и показ страницы получателя (gsOpen), отправка — её кнопкой.
    Движение выключено (REDUCED) — без сцены, сразу отправка. via — прежний путь кнопки: giftSendNow (меню телефона) или giftShare (Telegram) */
 function giftSend(el, via = giftSendNow) {
   if (REDUCED) return via(el);
   const g = S.me.gift;
-  gsOpen({ url: g.page, card: 'Неделя VPN', send: b => via(b), copy: () => copy(g.page || g.link) });
+  gsOpen({ url: g.page, send: b => via(b), copy: () => copy(g.page || g.link) });
 }
 function giftSendNow(el) {   // меню телефона, где оно есть (iPhone, браузер, APK 0.2.4+); в Telegram на Android — окно выбора чата Telegram
   const g = S.me.gift, text = 'Дарю тебе неделю LAYER TEAM бесплатно — открой ссылку:\n' + (g.page || g.link);   // страница подарка: открывается в браузере, Telegram другу не нужен
@@ -1000,230 +998,56 @@ const giftShare = el => busy(el, async () => {
   PF.openTg(r.share);
 });
 
-/* ---------------- сцена подарка (3D) ----------------
-   Одна лёгкая сцена на three.js (тот же vendor/three.min.js, что у интро; грузится, только когда нужна) — в двух видах:
-   • 'tell' — в окнах «Подарить близкому» и «Подарите неделю VPN»: коробка открывается, билетики «+7 дней» по дугам летят к друзьям,
-     друзья загораются; в окне с условиями над коробкой — корона (цель: VPN бесплатно);
-   • 'pack' — когда человек отправляет подарок: металлическая карта опускается в коробку, крышка закрывается, протягивается лента,
-     завязывается бант, встаёт печать со знаком — подарок упакован, как настоящий предмет. Потом коробка улетает (fly) — «к получателю».
-   Фон прозрачный. Контекст WebGL один: stop() освобождает всё. REDUCED — один статичный кадр. */
-function giftStage(cv, o) {
-  const T = window.THREE, TAU = Math.PI * 2, rnd = (a, b) => a + Math.random() * (b - a), V = (x, y, z) => new T.Vector3(x, y, z), LIME = 0xb8f33c, pack = o.mode === 'pack';
-  const ren = new T.WebGLRenderer({ canvas: cv, alpha: true, antialias: true, powerPreference: 'high-performance' });
-  ren.setPixelRatio(Math.min(2, devicePixelRatio || 1)); ren.outputColorSpace = T.SRGBColorSpace; ren.toneMapping = T.ACESFilmicToneMapping; ren.toneMappingExposure = 1.15; ren.setClearColor(0, 0);
-  const scene = new T.Scene(), cam = new T.PerspectiveCamera(pack ? 34 : 30, 1, 10, 5000);
-  let W = 1, H = 1, dist = 600;
-  const fit = () => { W = cv.clientWidth || 1; H = cv.clientHeight || 1; ren.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix();
-    dist = Math.max(pack ? 600 : 440, (pack ? 235 : 440) / (2 * Math.tan(cam.fov * Math.PI / 360) * cam.aspect)); };
-  fit(); const ro = window.ResizeObserver ? new ResizeObserver(() => { fit(); if (REDUCED) frame(); }) : null; if (ro) ro.observe(cv);
-  // ---- заготовки
-  const cnv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
-  const rr2 = (g, x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
-  const tex = c => { const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t; };
-  const glowTex = (() => { const [c, g] = cnv(128, 128), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.22, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return tex(c); })();
-  const glow = (color, size, op = 1) => { const s = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color, transparent: true, opacity: op, blending: T.AdditiveBlending, depthWrite: false })); s.scale.set(size, size, 1); return s; };
-  const FONT = '-apple-system, "SF Pro Display", system-ui, "Segoe UI", Roboto, sans-serif';
-  const LOGO = new Image(); LOGO.src = 'brand/mark-lime-hd.png';
-  const withLogo = (c, draw) => { const t = tex(c), go = () => { draw(); t.needsUpdate = true; if (REDUCED) frame(); }; draw(); if (!LOGO.complete || !LOGO.naturalWidth) LOGO.addEventListener('load', go, { once: true }); return t; };
-  const logoAt = (g, cx, cy, w) => { if (!LOGO.naturalWidth) return; const h = w * LOGO.naturalHeight / LOGO.naturalWidth; g.drawImage(LOGO, cx - w / 2, cy - h / 2, w, h); };
-  const rrShape = (w, h, r) => { const s = new T.Shape(), x = -w / 2, y = -h / 2; s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r); s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h); s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r); s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y); return s; };
-  const rbox = (w, h, d, r) => { const b = Math.min(r * .6, d * .3), g = new T.ExtrudeGeometry(rrShape(w - 2 * b, h - 2 * b, Math.max(1, r - b)), { depth: d - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 4, curveSegments: 8 }); g.center(); g.computeVertexNormals(); return g; };
-  const basic = (color, op = 1, add = false) => new T.MeshBasicMaterial({ color, transparent: op < 1 || add, opacity: op, blending: add ? T.AdditiveBlending : T.NormalBlending, depthWrite: !add });
-  const flatTex = (draw, w, h) => { const [c, g] = cnv(w, h); draw(g); return tex(c); };
-  // отражения: маленькая «студия» — светлый верх, тёмный низ, одно окно света; от неё металл карты и лак коробки живые
-  const env = flatTex(g => { const gr = g.createLinearGradient(0, 0, 0, 32); gr.addColorStop(0, '#aeb6c6'); gr.addColorStop(.42, '#2c2f37'); gr.addColorStop(.56, '#0c0c10'); gr.addColorStop(1, '#17200a'); g.fillStyle = gr; g.fillRect(0, 0, 64, 32);
-    g.fillStyle = '#ffffff'; g.fillRect(8, 3, 12, 6); g.fillStyle = '#d9ff8a'; g.fillRect(42, 9, 7, 4); }, 64, 32);
-  env.mapping = T.EquirectangularReflectionMapping; scene.environment = env;
-  scene.add(new T.HemisphereLight(0xa0a8c0, 0x08080a, .45));
-  const key = new T.DirectionalLight(0xffffff, 1.3); key.position.set(-300, 520, 420); scene.add(key);
-  const rim = new T.DirectionalLight(LIME, .55); rim.position.set(320, 160, -420); scene.add(rim);
-  // пол не рисуем (фон окна виден насквозь): только мягкая тень и лаймовый отсвет под коробкой
-  const flat = (color, size, op, add) => { const m = new T.Mesh(new T.PlaneGeometry(size, size), new T.MeshBasicMaterial({ map: glowTex, color, transparent: true, opacity: op, depthWrite: false, blending: add ? T.AdditiveBlending : T.NormalBlending })); m.rotation.x = -Math.PI / 2; scene.add(m); return m; };
-  const shadow = flat(0x000000, 250, .6, false), under = flat(LIME, 460, .1, true); shadow.position.y = .4; under.position.y = .8;
-
-  // ---- коробка: тёмный корпус, лаймовая лента с бантом, на лицевой стороне — печать со знаком
-  const gift = new T.Group(); scene.add(gift);
-  const boxMat = new T.MeshStandardMaterial({ color: 0x1b1b21, roughness: .42, metalness: .45, envMapIntensity: .9 }), ribMat = new T.MeshStandardMaterial({ color: LIME, emissive: LIME, emissiveIntensity: .5, roughness: .4, envMapIntensity: .4 });
-  const body = new T.Group(); gift.add(body);
-  const bodyM = new T.Mesh(rbox(100, 80, 100, 8), boxMat); bodyM.position.y = 40; body.add(bodyM);
-  const ribG = new T.BoxGeometry(13, 80.5, 1.6);
-  const ribs = [[0, 51.2, 0], [0, -51.2, 0], [51.2, 0, Math.PI / 2], [-51.2, 0, Math.PI / 2]].map(([x, z, ry]) => { const r = new T.Mesh(ribG, ribMat); r.position.set(x, 40, z); r.rotation.y = ry; body.add(r); return r; });
-  const seal = new T.Group(); seal.position.set(0, 40, 52.4); body.add(seal);
-  seal.add(new T.Mesh(new T.CylinderGeometry(21, 21, 2.4, 48).rotateX(Math.PI / 2), new T.MeshStandardMaterial({ color: 0x101014, roughness: .3, metalness: .7 })));
-  const sealRing = new T.Mesh(new T.TorusGeometry(21, 1.3, 10, 64), ribMat); sealRing.position.z = 1.2; seal.add(sealRing);
-  const sealF = new T.Mesh(new T.PlaneGeometry(31, 31), new T.MeshBasicMaterial({ map: (() => { const [c, g] = cnv(256, 256); return withLogo(c, () => { g.clearRect(0, 0, 256, 256); logoAt(g, 128, 128, 214); }); })(), transparent: true })); sealF.position.z = 1.5; seal.add(sealF);
-  const inner = glow(LIME, 10, 0); inner.position.set(0, 84, 0); gift.add(inner);
-  const lidPivot = new T.Group(); lidPivot.position.set(0, 80, 0); gift.add(lidPivot);
-  const lid = new T.Group(); lid.position.set(0, 10, 0); lidPivot.add(lid);
-  lid.add(new T.Mesh(rbox(110, 20, 110, 8), boxMat));
-  const lidRibG = new T.BoxGeometry(13, 1.6, 111);
-  const lidRibs = [0, Math.PI / 2].map(ry => { const r = new T.Mesh(lidRibG, ribMat); r.position.y = 10.4; r.rotation.y = ry; lid.add(r); return r; });
-  const bow = new T.Group(); bow.position.y = 11; lid.add(bow);
-  const loopG = new T.TorusGeometry(12, 3.4, 12, 36);
-  [-1, 1].forEach(sx => { const l = new T.Mesh(loopG, ribMat); l.position.set(sx * 13, 11, 0); l.rotation.set(0, sx * .5, sx * .55); bow.add(l); });
-  const knot = new T.Mesh(new T.SphereGeometry(5.4, 16, 12), ribMat); knot.position.y = 3; bow.add(knot);
-  const boxLight = new T.PointLight(LIME, 0, 520, 1.4); boxLight.position.set(0, 110, 20); gift.add(boxLight);
-  const beamGl = [0, 1, 2].map(k => { const s = glow(LIME, 10, 0); s.position.set(0, 120 + k * 62, 0); gift.add(s); return s; });
-  const NS = 40, sp = Array.from({ length: NS }, () => ({ x: rnd(-34, 34), z: rnd(-34, 34), v: rnd(30, 70), d: rnd(0, 3), w: rnd(-16, 16) })), spPos = new Float32Array(NS * 3);
-  const spGeo = new T.BufferGeometry(); spGeo.setAttribute('position', new T.BufferAttribute(spPos, 3));
-  const spPts = new T.Points(spGeo, new T.PointsMaterial({ map: glowTex, color: 0xdfff9a, size: 9, sizeAttenuation: true, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false })); spPts.frustumCulled = false; gift.add(spPts);
-
-  // ---- «рассказ»: друзья, билетики, корона
-  const personTex = (bodyC, screen, halo) => flatTex(g => { g.fillStyle = bodyC; g.beginPath(); g.arc(64, 26, 17, 0, TAU); g.fill();
-    g.beginPath(); g.moveTo(31, 128); g.bezierCurveTo(31, 80, 42, 54, 64, 54); g.bezierCurveTo(86, 54, 97, 80, 97, 128); g.closePath(); g.fill();
-    const gr = g.createRadialGradient(77, 80, 0, 77, 80, 30); gr.addColorStop(0, halo); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(40, 44, 70, 70);
-    g.fillStyle = '#0b0b0e'; rr2(g, 66, 62, 23, 36, 5); g.fill(); g.fillStyle = screen; rr2(g, 69, 65, 17, 29, 3); g.fill(); }, 128, 128);
-  let friends = [], tickets = [], crown = null, crownGl = null, card = null, cardGl = null;
-  if (!pack) {
-    const PT = { grey: personTex('#5a5a68', 'rgba(210,220,255,.9)', 'rgba(210,220,255,.35)'), lime: personTex('#b8f33c', '#ffffff', 'rgba(255,255,255,.55)') };
-    const n = Math.max(1, Math.min(6, o.friends || 4)), lit0 = o.lit || [];
-    const tkTex = flatTex(g => { g.font = `800 70px ${FONT}`; g.fillStyle = '#0c1400'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(o.label || '+7 дней', 200, 104); }, 400, 200);
-    const tkG = rbox(68, 34, 3, 9), tkM = new T.MeshStandardMaterial({ color: LIME, emissive: LIME, emissiveIntensity: .5, roughness: .4, envMapIntensity: .3 }), tkF = new T.PlaneGeometry(64, 30), tkFM = new T.MeshBasicMaterial({ map: tkTex, transparent: true });
-    // места: слева и справа от коробки, по очереди; ближние — раньше
-    const xs = Array.from({ length: n }, (_, k) => { const side = k % 2 ? 1 : -1, rank = Math.floor(k / 2); return { x: side * (112 + rank * 70), z: 26 - rank * 14 }; });
-    let fly = 0;
-    friends = xs.map((p, k) => { const was = !!lit0[k], s = new T.Sprite(new T.SpriteMaterial({ map: was ? PT.lime : PT.grey, transparent: true, alphaTest: .35 })); s.scale.set(50, 50, 1); s.position.set(p.x, 25, p.z); scene.add(s);
-      const g = glow(LIME, 90, 0); g.position.set(p.x + 6, 24, p.z); scene.add(g);
-      const tk = new T.Group(); tk.add(new T.Mesh(tkG, tkM)); const f = new T.Mesh(tkF, tkFM); f.position.z = 1.7; tk.add(f); tk.visible = false; scene.add(tk); tickets.push(tk);
-      const cur = new T.CatmullRomCurve3([V(0, 70, 0), V(p.x * .3, 172, p.z * .3 + 10), V(p.x, 100, p.z), V(p.x, 78, p.z)], false, 'centripetal');
-      return { s, g, tk, cur, p, was, lit: was, t0: was ? -9 : 2.35 + (fly++) * .3, PT }; });
-    if (o.crown != null) {   // корона над коробкой: цель «VPN бесплатно»; пока цель не достигнута — приглушённая
-      const cTex = flatTex(g => { g.translate(8, 6); g.scale(10, 10); g.lineJoin = 'round'; g.lineCap = 'round'; g.fillStyle = g.strokeStyle = '#b8f33c'; g.lineWidth = 1.6;
-        const p = new Path2D('M4 18 2.8 7.5l5 4L12 5l4.2 6.5 5-4L20 18z'); g.fill(p); g.stroke(p); g.stroke(new Path2D('M5 21.4h14')); }, 256, 256);
-      crown = new T.Sprite(new T.SpriteMaterial({ map: cTex, transparent: true, depthWrite: false, opacity: 0 })); crown.position.set(0, 150, 0); scene.add(crown);
-      crownGl = glow(LIME, 10, 0); crownGl.position.set(0, 150, -4); scene.add(crownGl);
-    }
-  } else {
-    // карта: металлическая пластина со знаком и сроком — то, что человек кладёт в коробку
-    card = new T.Group(); scene.add(card);
-    card.add(new T.Mesh(rbox(78, 49, 2.4, 6), new T.MeshStandardMaterial({ color: 0xc3c9d2, roughness: .3, metalness: 1, envMapIntensity: 2.4 })));
-    const cTex = (() => { const [c, g] = cnv(624, 392); return withLogo(c, () => { g.clearRect(0, 0, 624, 392); logoAt(g, 312, 150, 300);
-      g.font = `800 52px ${FONT}`; g.fillStyle = '#b8f33c'; g.textAlign = 'center'; g.textBaseline = 'middle'; try { g.letterSpacing = '5px'; } catch (e) { /* старый движок */ } g.fillText(String(o.card || 'Неделя VPN').toUpperCase(), 312, 306); }); })();
-    const f = new T.Mesh(new T.PlaneGeometry(76, 47.7), new T.MeshBasicMaterial({ map: cTex, transparent: true })); f.position.z = 1.3; card.add(f);
-    cardGl = glow(LIME, 190, 0); cardGl.position.z = -8; card.add(cardGl);
-  }
-
-  // ---- время
-  let G = 0, t = 0, raf = 0, last = 0, dead = false, flyT = -1, flyCb = null, packed = false, h1 = false, h2 = false;
-  const BASE = -.38, mx = x => Math.max(.001, x);
-  function draw() {
-    const app = EZ.back(seg(t, .1, .75)); let squash = 1, lt = 0, hopY = 0, spin = 0, pulse = 0;
-    if (!pack) {
-      // предвкушение: коробка чуть приседает, крышка откидывается и уходит назад ДО того, как вылетят билетики
-      const sq = seg(t, 1.0, 1.35), up = seg(t, 1.35, 1.95), lu = EZ.out(up), aw = EZ.inOut(seg(t, 1.95, 2.6));
-      squash = 1 - .05 * EZ.sine(sq) * (1 - lu); lt = EZ.out(seg(t, 1.4, 2.3));
-      lidPivot.position.set(0, (80 * squash + 78 * lu + Math.sin(G * 1.6) * 3 * lu * (1 - aw)) * (1 - aw) + 28 * aw, -26 * lu - 96 * aw); lidPivot.rotation.set(-.42 * lu - .78 * aw, 0, .16 * lu * (1 - aw));
-    } else {
-      // крышка ждёт над коробкой, карта опускается внутрь, крышка садится — «чпок», лента снизу вверх, бант, печать, прыжок с оборотом
-      const cl = EZ.inOut(seg(t, 1.5, 2.1)), ld = seg(t, 2.1, 2.42); squash = 1 - .07 * Math.sin(Math.PI * ld);
-      lidPivot.position.set(0, 80 * squash + (100 + Math.sin(G * 1.6) * 3) * (1 - cl), -66 * (1 - cl)); lidPivot.rotation.set(-.62 * (1 - cl), 0, .12 * (1 - cl));
-      lt = (1 - cl) * seg(t, .3, .8); pulse = Math.sin(Math.PI * seg(t, 3.1, 4.0));
-      const hu = seg(t, 3.15, 3.8); hopY = Math.sin(Math.PI * hu) * 30; spin = TAU * EZ.inOut(seg(t, 3.1, 3.95));
-      const lnd = seg(t, 3.8, 4.05); squash *= 1 - .05 * Math.sin(Math.PI * lnd);
-      const rb = EZ.out(seg(t, 2.25, 2.75)), rl = EZ.out(seg(t, 2.5, 2.9));
-      ribs.forEach(r => { r.scale.y = mx(rb); r.position.y = 40 * rb; r.visible = rb > .002; }); lidRibs.forEach(r => { r.scale.z = mx(rl); r.visible = rl > .002; });
-      bow.scale.setScalar(mx(EZ.back(seg(t, 2.85, 3.25)))); seal.scale.setScalar(mx(EZ.back(seg(t, 3.0, 3.35))));
-      const ci = EZ.back(seg(t, .15, .7)), dn = EZ.inOut(seg(t, .8, 1.55)); card.visible = t < 1.58 && ci > .002;
-      card.position.set(0, 172 + Math.sin(G * 1.7) * 3 * (1 - dn) - 122 * dn, 40 * (1 - dn)); card.rotation.set(-.1 * (1 - dn), Math.sin(G * 1.25) * .5 * (1 - dn) + BASE * dn, 0);
-      card.scale.setScalar(mx(ci * (1 - .22 * dn))); cardGl.material.opacity = .32 * ci * (1 - dn);
-      if (!REDUCED) { if (!h1 && t > 2.1) { h1 = true; haptic('light'); } if (!h2 && t > 3.2) { h2 = true; haptic('ok'); } }
-      if (!packed && t > 3.3) { packed = true; if (o.onPacked) o.onPacked(); }
-    }
-    body.scale.set(1 + (1 - squash) * .6, squash, 1 + (1 - squash) * .6);
-    let fs = 1, fy = 0, fr = 0;
-    if (flyT >= 0) { const u = seg(t, flyT, flyT + .62), e = EZ.in(u); fs = 1 - .86 * e; fy = 380 * e; fr = 3.4 * e; if (u >= 1 && flyCb) { const cb = flyCb; flyCb = null; setTimeout(cb, 0); } }
-    gift.scale.setScalar(mx(app * fs)); gift.position.y = hopY + fy; gift.rotation.y = BASE + spin + fr + Math.sin(G * .45) * .1;
-    shadow.material.opacity = .6 * app * fs * (1 - Math.min(1, (hopY + fy) / 120) * .6); under.material.opacity = (.1 + .1 * lt + .12 * pulse) * app * fs;
-    const fl = .9 + .1 * Math.sin(G * 4);
-    boxLight.intensity = (3.0 * lt * fl + 2.2 * pulse) * app; inner.scale.setScalar(10 + 210 * Math.max(lt, pulse * .5)); inner.material.opacity = .55 * lt * fl;
-    beamGl.forEach((s, k) => { s.scale.setScalar(10 + (150 - k * 34) * lt); s.material.opacity = (.26 - k * .08) * lt * fl; });
-    // искры: в рассказе поднимаются из открытой коробки, при упаковке — один всплеск, когда бант завязан
-    const s0 = pack ? 3.15 : 1.6;
-    sp.forEach((p, k) => { const e = t - s0 - p.d * (pack ? .12 : .6), a = pack ? e / 1.5 : (e % 3) / 3; if (e < 0 || a > 1) { spPos[k * 3 + 1] = -9999; return; }
-      const sx = pack ? 1 + a * 2.2 : 1; spPos[k * 3] = p.x * sx + Math.sin(G * .8 + k) * p.w * a; spPos[k * 3 + 1] = (pack ? 60 : 82) + EZ.out(a) * p.v * (pack ? 2.4 : 1.5); spPos[k * 3 + 2] = p.z * sx; });
-    spGeo.attributes.position.needsUpdate = true; spPts.material.opacity = pack ? Math.sin(Math.PI * seg(t, 3.15, 5.0)) : lt;
-    // билетик долетел — друг загорается и подпрыгивает, билетик остаётся у него над головой
-    friends.forEach((f, k) => {
-      const u = f.was ? 1 : seg(t, f.t0, f.t0 + 1.05), e = EZ.inOut(u), arr = f.t0 + 1.05, on = f.was || t >= arr, ju = seg(t, arr, arr + .84);
-      const jump = !f.was && ju > 0 && ju < 1 ? Math.abs(Math.sin(TAU * ju)) * 14 * (1 - ju * .4) : 0, in0 = EZ.back(seg(t, .3 + k * .07, .85 + k * .07));
-      if (on !== f.lit) { f.s.material.map = on ? f.PT.lime : f.PT.grey; f.s.material.needsUpdate = true; f.lit = on; }
-      const pop = EZ.back(seg(t, arr, arr + .45)), s = 50 * in0 * (on && !f.was ? 1 + .1 * Math.sin(pop * Math.PI) : 1);
-      f.s.scale.set(mx(s), mx(s), 1); f.s.position.y = 25 * in0 + jump; f.g.position.y = 24 + jump; f.g.material.opacity = on ? .45 * in0 * (f.was ? 1 : Math.min(1, pop * 1.5)) * (.8 + .2 * Math.sin(G * 2 + k)) : 0;
-      f.tk.visible = f.was ? in0 > .01 : u > 0;
-      if (f.tk.visible) { if (u < 1) f.tk.position.copy(f.cur.getPointAt(e)); else f.tk.position.set(f.p.x, 78 + Math.sin(G * 1.8 + k) * 2.5 + jump, f.p.z);
-        f.tk.scale.setScalar(mx((f.was ? in0 : Math.min(1, u / .12)) * (.58 + .24 * EZ.out(u)))); f.tk.lookAt(cam.position); f.tk.rotateZ((1 - e) * .5 * (k % 2 ? 1 : -1)); } });
-    if (crown) { const a = EZ.back(seg(t, 3.9, 4.45)), full = !!o.crown, s = 46 * a * (1 + (full ? .05 * Math.sin(G * 2.2) : 0));
-      crown.scale.set(mx(s), mx(s), 1); crown.position.y = 150 + Math.sin(G * 1.3) * 3; crown.material.opacity = Math.min(1, a) * (full ? 1 : .34);
-      crownGl.position.y = crown.position.y; crownGl.scale.setScalar(10 + 150 * a); crownGl.material.opacity = Math.min(1, a) * (full ? .5 + .12 * Math.sin(G * 2.2) : .1); }
-    // камера: медленно плывёт; при упаковке — лёгкий наезд
-    if (pack) { const k = 1.1 - .1 * EZ.inOut(seg(t, 0, 3.4)); cam.position.set(Math.sin(G * .22) * 46, 176, dist * k); cam.lookAt(0, 74, 0); }
-    else { cam.position.set(Math.sin(G * .25) * 34, 112, dist); cam.lookAt(0, 64, 0); }
-  }
-  function frame() { if (dead) return; draw(); ren.render(scene, cam); }
-  function loop(now) {
-    if (dead) return; raf = requestAnimationFrame(loop);
-    const dt = last ? Math.min(.05, (now - last) / 1000) : 0; last = now; if (document.hidden) return;
-    G += dt; t += dt; frame();
-  }
-  if (REDUCED) { t = 9; frame(); } else raf = requestAnimationFrame(loop);
-  return {
-    fly(cb) { if (dead) return; flyT = t; flyCb = cb; },   // подарок улетает к получателю
-    stop() {
-      if (dead) return; dead = true; cancelAnimationFrame(raf); if (ro) ro.disconnect();
-      scene.traverse(m => { if (m.geometry) m.geometry.dispose(); const ms = m.material ? (Array.isArray(m.material) ? m.material : [m.material]) : []; ms.forEach(x => { if (x.map) x.map.dispose(); x.dispose(); }); });
-      env.dispose(); glowTex.dispose();
-      try { ren.dispose(); ren.forceContextLoss(); } catch (e) { /* нет */ } } };
-}
-/* сцена в шапке окна подарка: пока three.js не загрузился (и если 3D нет или движение выключено без WebGL) — прежний значок с ореолом */
-const GST = { w: null, host: null, iv: 0 };
-const gstHtml = () => `<div class="gst"><canvas aria-hidden="true"></canvas><div class="gq-ic"><span class="gq-halo"></span>${ic('gift')}</div></div>`;
-function gstStop() { clearInterval(GST.iv); if (GST.w) { try { GST.w.stop(); } catch (e) { /* уже */ } } if (GST.host) { if (GST.w) $('canvas', GST.host).style.visibility = 'hidden'; GST.host.classList.remove('on'); } GST.w = GST.host = null; }
-function gstMount(o) {
-  gstStop(); const host = $('#sheet .gst'); if (!host || $('#intro.open') || $('#gsend.open')) return;   // WebGL-контекст в приложении один
-  GST.host = host;
-  loadThree().then(() => {
-    if (GST.host !== host || !host.isConnected || !SH.open || $('#intro.open')) return;
-    try { GST.w = giftStage($('canvas', host), Object.assign({ mode: 'tell' }, o)); } catch (e) { GST.w = null; return; }
-    host.classList.add('on');
-    GST.iv = setInterval(() => { if (!host.isConnected || !$('#sheet').classList.contains('open')) gstStop(); }, 300);
-  }).catch(() => {});
+/* ---------------- подарок в 3D: одна сцена на всё — страница получателя gift.html ----------------
+   Коробка, карта, материалы и свет живут в одном месте — в gift.html; приложение показывает её в рамке (iframe) в трёх режимах:
+   • ?box=1  — окно «Подарить близкому» / «Подарите неделю VPN»: один подарок, тот самый; собирается из частиц, его можно крутить и бросать;
+   • ?pack=1 — отправка: та же карта залетает в ту же коробку, крышка закрывается, завязывается бант, коробка подпрыгивает («packed»);
+   • ?look=1 — «так увидит друг»: страница получателя в рамке телефона (свой 3D запускает по сигналу «go»).
+   Во всех трёх страница ничего не учитывает (/seen) и не заводит (/claim). WebGL-контекст один: рамки живут по очереди.
+   Пока страница не ответила (нет связи, 3D нет) — прежний значок подарка с ореолом. */
+const giftUrl = (url, mode) => { try { const u = new URL(url, location.href); if (!/^\/gift\/[\w-]+$/.test(u.pathname)) return '';
+  if (PREVIEW) return SRV_ORIGIN() + u.pathname + '?' + mode + '=1&pv=1';   // превью: страница подарка — тоже из превью; с сервера (на GitHub Pages — API_BASE), в dev-туннеле — тот же адрес
+  return location.protocol === 'https:' && u.protocol !== 'https:' ? '' : u.origin + u.pathname + '?' + mode + '=1'; } catch (e) { return ''; } };
+const gsLook = url => giftUrl(url, 'look');
+const giftFrame = (src, cls) => { const fr = document.createElement('iframe'); fr.className = cls; fr.title = 'Подарок'; fr.setAttribute('allowtransparency', 'true'); fr.src = src; return fr; };
+const frameDrop = fr => { if (!fr) return; try { fr.src = 'about:blank'; } catch (e) { /* нет */ } fr.remove(); };
+const GST = { fr: null, host: null, iv: 0 };
+const gstHtml = () => `<div class="gst"><div class="gq-ic"><span class="gq-halo"></span>${ic('gift')}</div></div>`;
+function gstStop() { clearInterval(GST.iv); frameDrop(GST.fr); if (GST.host) GST.host.classList.remove('on'); GST.fr = GST.host = null; }
+function gstMount() {
+  gstStop(); const host = $('#sheet .gst'), g = S.me.gift, u = host && g ? giftUrl(g.page, 'box') : '';
+  if (!u || $('#intro.open') || $('#gsend.open') || IW.w) return;   // WebGL-контекст в приложении один
+  GST.host = host; GST.fr = giftFrame(u, 'gst-if'); host.appendChild(GST.fr);
+  GST.iv = setInterval(() => { if (!host.isConnected || !$('#sheet').classList.contains('open')) gstStop(); }, 300);
 }
 
 /* ---------------- отправка подарка: «упаковать и отдать» + «так его увидит получатель» ----------------
-   «Отправить» в окне подарка открывает сцену на весь экран: карта ложится в коробку, крышка, лента, бант (giftStage 'pack').
-   Потом коробка улетает, и в рамке телефона оживает настоящая страница подарка — та самая, что откроет получатель
-   (gift.html в режиме ?look=1: ничего не учитывает и не заводит; свой 3D запускает только по нашему сигналу — контекст WebGL один).
-   Меню телефона (navigator.share / NATIVE.share) требует нажатия, поэтому финальное «Отправить» — отдельная кнопка здесь,
-   и отправка вызывается прямо в её обработчике. o: {url, card, send(el), copy(el)?, wait?} */
-const GS = { o: null, w: null, fr: null, loaded: false, packed: false, shown: false, t: 0 };
-const gsLook = url => { try { const u = new URL(url, location.href); if (!/^\/gift\/[\w-]+$/.test(u.pathname)) return '';
-  if (PREVIEW) return SRV_ORIGIN() + u.pathname + '?look=1&pv=1';   // превью: страница подарка — тоже из превью; с сервера (на GitHub Pages — API_BASE), в dev-туннеле — тот же адрес
-  return location.protocol === 'https:' && u.protocol !== 'https:' ? '' : u.origin + u.pathname + '?look=1'; } catch (e) { return ''; } };
+   «Отправить» в окне подарка открывает сцену на весь экран: упаковка (gift.html?pack=1), потом коробка уходит, и в рамке телефона
+   оживает страница получателя (?look=1). Меню телефона (navigator.share / NATIVE.share) требует нажатия, поэтому финальное
+   «Отправить» — отдельная кнопка здесь, и отправка вызывается прямо в её обработчике. o: {url, send(el), copy(el)?, wait?} */
+const GS = { o: null, pk: null, fr: null, loaded: false, packed: false, shown: false, t: 0, t2: 0 };
 function gsOpen(o) {
   gsClose(); gstStop(); if (SH.open) sheetClose();
   let el = $('#gsend'); if (!el) { el = document.createElement('div'); el.id = 'gsend'; document.body.appendChild(el); }
-  el.innerHTML = `<canvas class="gs-cv" aria-hidden="true"></canvas><div class="gs-st gq-ic"><span class="gq-halo"></span>${ic('gift')}</div>
+  el.innerHTML = `<div class="gs-st gq-ic"><span class="gq-halo"></span>${ic('gift')}</div><div class="gs-pk"></div>
     <div class="gs-ph"><div class="gs-fr"></div></div>
     <button class="gs-x" data-act="gs-close" aria-label="Закрыть">${ic('x')}</button>
     <div class="gs-bar"><div class="cta-ic"><button class="pill" data-act="gs-go"${o.wait ? ' disabled' : ''}>${ic('send', 's')}Отправить</button>
       ${o.copy ? `<button class="cpb icb" data-act="gs-copy" aria-label="Скопировать" title="Скопировать">${ic('copy')}${ic('check')}</button>` : ''}</div></div>`;
-  el.className = 'open'; Object.assign(GS, { o, w: null, fr: null, loaded: false, packed: false, shown: false });
+  el.className = 'open plain'; Object.assign(GS, { o, pk: null, fr: null, loaded: false, packed: false, shown: false });
   haptic(); syncBack();
-  const u = gsLook(o.url);
-  if (u) { const fr = document.createElement('iframe'); fr.className = 'gs-if'; fr.title = 'Подарок глазами получателя'; fr.src = u; $('.gs-fr', el).appendChild(fr); GS.fr = fr; gsFit(); }
-  const plain = () => { if (GS.o !== o) return; el.classList.add('plain'); gsPacked(o); };   // без 3D: значок подарка и сразу кнопка
-  loadThree().then(() => {
-    if (GS.o !== o) return;
-    try { GS.w = giftStage($('.gs-cv', el), { mode: 'pack', card: o.card, onPacked: () => gsPacked(o) }); el.classList.add('w3'); } catch (e) { GS.w = null; plain(); }
-  }).catch(plain);
+  const pu = giftUrl(o.url, 'pack'), lu = gsLook(o.url);
+  if (lu) { GS.fr = giftFrame(lu, 'gs-if'); $('.gs-fr', el).appendChild(GS.fr); gsFit(); }
+  if (pu) { GS.pk = giftFrame(pu, 'gs-pkf'); $('.gs-pk', el).appendChild(GS.pk); }
+  GS.t2 = setTimeout(() => gsPacked(o), pu ? 9000 : 500);   // сцена не ответила — остаётся значок подарка, кнопка всё равно появляется
 }
-function gsPacked(o) { const el = $('#gsend.open'); if (!el || GS.o !== o || GS.packed) return; GS.packed = true; el.classList.add('rdy'); gsStep(); }
-/* подарок упакован и страница получателя готова — коробка улетает, наш 3D освобождается, страница запускает свой */
+function gsPacked(o) { const el = $('#gsend.open'); if (!el || GS.o !== o || GS.packed) return; clearTimeout(GS.t2); GS.packed = true; el.classList.add('rdy'); haptic('ok'); gsStep(); }
+/* подарок упакован и страница получателя готова — коробка уходит (её 3D освобождается), страница в рамке запускает свой */
 function gsStep() {
   const el = $('#gsend.open'), o = GS.o; if (!el || GS.shown || !GS.loaded || !GS.packed || !GS.fr) return; GS.shown = true;
-  const show = () => { if (GS.o !== o || !GS.fr) return; if (GS.w) { GS.w.stop(); GS.w = null; } $('.gs-cv', el).style.visibility = 'hidden'; el.classList.remove('w3'); el.classList.add('ph');   // холст с отданным контекстом не показываем
-    try { GS.fr.contentWindow.postMessage('gift-look:go', '*'); } catch (e) { /* нет */ } haptic('light'); };
-  GS.t = setTimeout(() => { if (GS.o !== o) return; if (GS.w) GS.w.fly(show); else show(); }, GS.w ? 1100 : 300);
+  GS.t = setTimeout(() => { if (GS.o !== o) return; el.classList.add('ph');
+    GS.t = setTimeout(() => { if (GS.o !== o || !GS.fr) return; frameDrop(GS.pk); GS.pk = null;
+      try { GS.fr.contentWindow.postMessage('gift-look:go', '*'); } catch (e) { /* нет */ } haptic('light'); }, 480); }, GS.pk ? 1700 : 300);
 }
 function gsFit() {   // рамка телефона: страница внутри свёрстана на настоящую ширину экрана и уменьшена целиком
   const box = $('#gsend .gs-ph'), fr = $('#gsend .gs-fr'), f = GS.fr; if (!box || !fr || !f) return;
@@ -1232,14 +1056,16 @@ function gsFit() {   // рамка телефона: страница внутр
   f.style.width = LW + 'px'; f.style.height = LH + 'px'; f.style.transform = `scale(${k.toFixed(4)})`;
 }
 function gsClose() {
-  clearTimeout(GS.t); if (GS.w) { try { GS.w.stop(); } catch (e) { /* уже */ } }
-  if (GS.fr) { try { GS.fr.src = 'about:blank'; } catch (e) { /* нет */ } GS.fr.remove(); }
-  Object.assign(GS, { o: null, w: null, fr: null, loaded: false, packed: false, shown: false });
+  clearTimeout(GS.t); clearTimeout(GS.t2); frameDrop(GS.pk); frameDrop(GS.fr);
+  Object.assign(GS, { o: null, pk: null, fr: null, loaded: false, packed: false, shown: false });
   const el = $('#gsend'); if (el && el.classList.contains('open')) { el.className = ''; el.innerHTML = ''; syncBack(); }
 }
-window.addEventListener('message', e => {   // от страницы подарка в рамке: «загрузилась, жду сигнала» или «показать нечего»
-  if (!GS.fr || e.source !== GS.fr.contentWindow || typeof e.data !== 'string') return;
-  if (e.data === 'gift-look:loaded') { GS.loaded = true; gsStep(); }
+window.addEventListener('message', e => {   // от страницы подарка в рамке
+  if (typeof e.data !== 'string' || e.data.indexOf('gift-look:') !== 0) return; const m = e.data.slice(10);
+  if (GST.fr && e.source === GST.fr.contentWindow) { if (m === 'ready' && GST.host) GST.host.classList.add('on'); return; }
+  if (GS.pk && e.source === GS.pk.contentWindow) { const el = $('#gsend.open');
+    if (m === 'ready' && el) { el.classList.remove('plain'); el.classList.add('w3'); } else if (m === 'packed') gsPacked(GS.o); else if (m === 'fail') { frameDrop(GS.pk); GS.pk = null; gsPacked(GS.o); } return; }
+  if (GS.fr && e.source === GS.fr.contentWindow && m === 'loaded') { GS.loaded = true; gsStep(); }
 });
 window.addEventListener('resize', () => { if ($('#gsend.open')) gsFit(); });
 
@@ -1322,7 +1148,7 @@ function gpSendScene(el) {
   const note = ($('#gp-note') || {}).value || '';
   const native = !!(navigator.share || (APP && NATIVE.share)), tgS = !native && !!(tg && tg.shareMessage && tg.isVersionAtLeast && tg.isVersionAtLeast('8.0'));
   let r = null;
-  const o = { url: x.link, card: gpM(x), wait: true, copy: () => copy(gpMsg(x, note)),
+  const o = { url: x.link, wait: true, copy: () => copy(gpMsg(x, note)),
     send: () => { if (!r) return;
       if (r.id && tgS) tg.shareMessage(r.id, sent => { if (sent) { haptic('ok'); toast('Подарок отправлен', 'check'); } });
       else sendText(r.text + '\n\n' + r.link);
@@ -3383,6 +3209,7 @@ document.addEventListener('touchend', e => {
    Значки — Simple Icons (CC0), пути вшиты; у кого значка там нет (Ozon, Wildberries, Яндекс) — плитка в цвет бренда с названием.
    Последняя группа — российские приложения «не выключая VPN» — только там, где это правда: в APK (SPLIT_IN). */
 const INTRO_KEY = 'intro1';
+const IW = { w: null, host: null };   // 3D-сцена значков: интро и фон стартового экрана (iconWorld)
 const IN = { i: -1, raf: 0, last: 0, paused: false, st: 0, slides: [], w: null };
 const EZ = { out: x => 1 - Math.pow(1 - x, 3), in: x => x * x * x, inOut: x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2,
   quint: x => x < .5 ? 16 * Math.pow(x, 5) : 1 - Math.pow(-2 * x + 2, 5) / 2, sine: x => -(Math.cos(Math.PI * x) - 1) / 2,
@@ -3397,7 +3224,7 @@ const loadThree = () => threeP || (threeP = new Promise((ok, no) => {
   document.head.appendChild(s); }));
 
 const BR = {   // d — путь значка в поле 24×24 (Simple Icons, CC0); tx — название вместо значка
-  instagram: { bg: 'radial-gradient(circle at 30% 107%, #fdf497 0%, #fdf497 5%, #fd5949 45%, #d6249f 60%, #285aeb 90%)', fg: '#fff', hit: '#e1306c', d: 'M7.0301.084c-1.2768.0602-2.1487.264-2.911.5634-.7888.3075-1.4575.72-2.1228 1.3877-.6652.6677-1.075 1.3368-1.3802 2.127-.2954.7638-.4956 1.6365-.552 2.914-.0564 1.2775-.0689 1.6882-.0626 4.947.0062 3.2586.0206 3.6671.0825 4.9473.061 1.2765.264 2.1482.5635 2.9107.308.7889.72 1.4573 1.388 2.1228.6679.6655 1.3365 1.0743 2.1285 1.38.7632.295 1.6361.4961 2.9134.552 1.2773.056 1.6884.069 4.9462.0627 3.2578-.0062 3.668-.0207 4.9478-.0814 1.28-.0607 2.147-.2652 2.9098-.5633.7889-.3086 1.4578-.72 2.1228-1.3881.665-.6682 1.0745-1.3378 1.3795-2.1284.2957-.7632.4966-1.636.552-2.9124.056-1.2809.0692-1.6898.063-4.948-.0063-3.2583-.021-3.6668-.0817-4.9465-.0607-1.2797-.264-2.1487-.5633-2.9117-.3084-.7889-.72-1.4568-1.3876-2.1228C21.2982 1.33 20.628.9208 19.8378.6165 19.074.321 18.2017.1197 16.9244.0645 15.6471.0093 15.236-.005 11.977.0014 8.718.0076 8.31.0215 7.0301.0839m.1402 21.6932c-1.17-.0509-1.8053-.2453-2.2287-.408-.5606-.216-.96-.4771-1.3819-.895-.422-.4178-.6811-.8186-.9-1.378-.1644-.4234-.3624-1.058-.4171-2.228-.0595-1.2645-.072-1.6442-.079-4.848-.007-3.2037.0053-3.583.0607-4.848.05-1.169.2456-1.805.408-2.2282.216-.5613.4762-.96.895-1.3816.4188-.4217.8184-.6814 1.3783-.9003.423-.1651 1.0575-.3614 2.227-.4171 1.2655-.06 1.6447-.072 4.848-.079 3.2033-.007 3.5835.005 4.8495.0608 1.169.0508 1.8053.2445 2.228.408.5608.216.96.4754 1.3816.895.4217.4194.6816.8176.9005 1.3787.1653.4217.3617 1.056.4169 2.2263.0602 1.2655.0739 1.645.0796 4.848.0058 3.203-.0055 3.5834-.061 4.848-.051 1.17-.245 1.8055-.408 2.2294-.216.5604-.4763.96-.8954 1.3814-.419.4215-.8181.6811-1.3783.9-.4224.1649-1.0577.3617-2.2262.4174-1.2656.0595-1.6448.072-4.8493.079-3.2045.007-3.5825-.006-4.848-.0608M16.953 5.5864A1.44 1.44 0 1 0 18.39 4.144a1.44 1.44 0 0 0-1.437 1.4424M5.8385 12.012c.0067 3.4032 2.7706 6.1557 6.173 6.1493 3.4026-.0065 6.157-2.7701 6.1506-6.1733-.0065-3.4032-2.771-6.1565-6.174-6.1498-3.403.0067-6.156 2.771-6.1496 6.1738M8 12.0077a4 4 0 1 1 4.008 3.9921A3.9996 3.9996 0 0 1 8 12.0077' },
+  instagram: { gr: ['#feda75', '#fa7e1e', '#d62976', '#962fbf', '#4f5bd5'], bg: 'radial-gradient(circle at 30% 107%, #fdf497 0%, #fdf497 5%, #fd5949 45%, #d6249f 60%, #285aeb 90%)', fg: '#fff', hit: '#e1306c', d: 'M7.0301.084c-1.2768.0602-2.1487.264-2.911.5634-.7888.3075-1.4575.72-2.1228 1.3877-.6652.6677-1.075 1.3368-1.3802 2.127-.2954.7638-.4956 1.6365-.552 2.914-.0564 1.2775-.0689 1.6882-.0626 4.947.0062 3.2586.0206 3.6671.0825 4.9473.061 1.2765.264 2.1482.5635 2.9107.308.7889.72 1.4573 1.388 2.1228.6679.6655 1.3365 1.0743 2.1285 1.38.7632.295 1.6361.4961 2.9134.552 1.2773.056 1.6884.069 4.9462.0627 3.2578-.0062 3.668-.0207 4.9478-.0814 1.28-.0607 2.147-.2652 2.9098-.5633.7889-.3086 1.4578-.72 2.1228-1.3881.665-.6682 1.0745-1.3378 1.3795-2.1284.2957-.7632.4966-1.636.552-2.9124.056-1.2809.0692-1.6898.063-4.948-.0063-3.2583-.021-3.6668-.0817-4.9465-.0607-1.2797-.264-2.1487-.5633-2.9117-.3084-.7889-.72-1.4568-1.3876-2.1228C21.2982 1.33 20.628.9208 19.8378.6165 19.074.321 18.2017.1197 16.9244.0645 15.6471.0093 15.236-.005 11.977.0014 8.718.0076 8.31.0215 7.0301.0839m.1402 21.6932c-1.17-.0509-1.8053-.2453-2.2287-.408-.5606-.216-.96-.4771-1.3819-.895-.422-.4178-.6811-.8186-.9-1.378-.1644-.4234-.3624-1.058-.4171-2.228-.0595-1.2645-.072-1.6442-.079-4.848-.007-3.2037.0053-3.583.0607-4.848.05-1.169.2456-1.805.408-2.2282.216-.5613.4762-.96.895-1.3816.4188-.4217.8184-.6814 1.3783-.9003.423-.1651 1.0575-.3614 2.227-.4171 1.2655-.06 1.6447-.072 4.848-.079 3.2033-.007 3.5835.005 4.8495.0608 1.169.0508 1.8053.2445 2.228.408.5608.216.96.4754 1.3816.895.4217.4194.6816.8176.9005 1.3787.1653.4217.3617 1.056.4169 2.2263.0602 1.2655.0739 1.645.0796 4.848.0058 3.203-.0055 3.5834-.061 4.848-.051 1.17-.245 1.8055-.408 2.2294-.216.5604-.4763.96-.8954 1.3814-.419.4215-.8181.6811-1.3783.9-.4224.1649-1.0577.3617-2.2262.4174-1.2656.0595-1.6448.072-4.8493.079-3.2045.007-3.5825-.006-4.848-.0608M16.953 5.5864A1.44 1.44 0 1 0 18.39 4.144a1.44 1.44 0 0 0-1.437 1.4424M5.8385 12.012c.0067 3.4032 2.7706 6.1557 6.173 6.1493 3.4026-.0065 6.157-2.7701 6.1506-6.1733-.0065-3.4032-2.771-6.1565-6.174-6.1498-3.403.0067-6.156 2.771-6.1496 6.1738M8 12.0077a4 4 0 1 1 4.008 3.9921A3.9996 3.9996 0 0 1 8 12.0077' },
   youtube: { bg: '#fff', fg: '#ff0000', hit: '#ff0000', d: 'M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z' },
   tiktok: { bg: '#000', fg: '#fff', hit: '#25f4ee', cls: 'tt', d: 'M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z' },
   facebook: { bg: '#0866ff', fg: '#fff', hit: '#0866ff', d: 'M9.101 23.691v-7.98H6.627v-3.667h2.474v-1.58c0-4.085 1.848-5.978 5.858-5.978.401 0 .955.042 1.468.103a8.68 8.68 0 0 1 1.141.195v3.325a8.623 8.623 0 0 0-.653-.036 26.805 26.805 0 0 0-.733-.009c-.707 0-1.259.096-1.675.309a1.686 1.686 0 0 0-.679.622c-.258.42-.374.995-.374 1.752v1.297h3.919l-.386 2.103-.287 1.564h-3.246v8.245C19.396 23.238 24 18.179 24 12.044c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.628 3.874 10.35 9.101 11.647Z' },
@@ -3411,30 +3238,34 @@ const BR = {   // d — путь значка в поле 24×24 (Simple Icons, 
   roblox: { bg: '#111316', fg: '#fff', hit: '#ffffff', d: 'M18.926 23.998 0 18.892 5.075.002 24 5.108ZM15.348 10.09l-5.282-1.453-1.414 5.273 5.282 1.453z' },
   vk: { bg: '#0077ff', fg: '#fff', hit: '#0077ff', d: 'm9.489.004.729-.003h3.564l.73.003.914.01.433.007.418.011.403.014.388.016.374.021.36.025.345.03.333.033c1.74.196 2.933.616 3.833 1.516.9.9 1.32 2.092 1.516 3.833l.034.333.029.346.025.36.02.373.025.588.012.41.013.644.009.915.004.98-.001 3.313-.003.73-.01.914-.007.433-.011.418-.014.403-.016.388-.021.374-.025.36-.03.345-.033.333c-.196 1.74-.616 2.933-1.516 3.833-.9.9-2.092 1.32-3.833 1.516l-.333.034-.346.029-.36.025-.373.02-.588.025-.41.012-.644.013-.915.009-.98.004-3.313-.001-.73-.003-.914-.01-.433-.007-.418-.011-.403-.014-.388-.016-.374-.021-.36-.025-.345-.03-.333-.033c-1.74-.196-2.933-.616-3.833-1.516-.9-.9-1.32-2.092-1.516-3.833l-.034-.333-.029-.346-.025-.36-.02-.373-.025-.588-.012-.41-.013-.644-.009-.915-.004-.98.001-3.313.003-.73.01-.914.007-.433.011-.418.014-.403.016-.388.021-.374.025-.36.03-.345.033-.333c.196-1.74.616-2.933 1.516-3.833.9-.9 2.092-1.32 3.833-1.516l.333-.034.346-.029.36-.025.373-.02.588-.025.41-.012.644-.013.915-.009ZM6.79 7.3H4.05c.13 6.24 3.25 9.99 8.72 9.99h.31v-3.57c2.01.2 3.53 1.67 4.14 3.57h2.84c-.78-2.84-2.83-4.41-4.11-5.01 1.28-.74 3.08-2.54 3.51-4.98h-2.58c-.56 1.98-2.22 3.78-3.8 3.95V7.3H10.5v6.92c-1.6-.4-3.62-2.34-3.71-6.92Z' },
   ozon: { bg: '#005bff', fg: '#fff', hit: '#005bff', tx: 'OZON' },
-  wildberries: { bg: 'linear-gradient(135deg, #ed3cca, #a429c8 55%, #5a1e9c)', fg: '#fff', hit: '#cb11ab', tx: 'WB' },
+  wildberries: { gr: ['#5a1e9c', '#a429c8', '#ed3cca'], bg: 'linear-gradient(135deg, #ed3cca, #a429c8 55%, #5a1e9c)', fg: '#fff', hit: '#cb11ab', tx: 'WB' },
   yandex: { bg: '#fc3f1d', fg: '#fff', hit: '#fc3f1d', tx: 'Я', cls: 'big' },
   bank: { bg: '#17171c', fg: '#b8f33c', hit: '#b8f33c', ic: 'wallet' } };
 const SPLIT_IN = APP && !WIN;   // только APK: российские приложения идут мимо VPN сами. Вернуть для WIN, когда LayerTeam.exe начнёт применять общий список (этап 2 Windows-клиента)
 function introSlides() {   // группа = тезис: *слово* — лаймом и вместе с последним ударом, | — новая строка
   const s = [
-    { dur: 3.0, cap: 'Instagram и YouTube | *влёт*', ids: ['instagram', 'youtube', 'tiktok', 'facebook', 'x'] },
-    { dur: 2.4, cap: 'ChatGPT, Claude, Gemini | *работают*', ids: ['openai', 'claude', 'googlegemini'] },
-    { dur: 2.7, cap: 'Звонки снова | *проходят*', ids: ['whatsapp', 'telegram', 'discord', 'roblox'] }];
-  if (SPLIT_IN) s.push({ dur: 2.9, cap: 'Ozon и банк — | *не* *выключая* *VPN*', ids: ['ozon', 'wildberries', 'yandex', 'vk', 'bank'] });
+    { dur: 3.2, cap: 'Instagram и YouTube | *влёт*', ids: ['instagram', 'youtube', 'tiktok', 'facebook', 'x'] },
+    { dur: 2.6, cap: 'ChatGPT, Claude, Gemini | *работают*', ids: ['openai', 'claude', 'googlegemini'] },
+    { dur: 2.9, cap: 'Звонки снова | *проходят*', ids: ['whatsapp', 'telegram', 'discord', 'roblox'] }];
+  if (SPLIT_IN) s.push({ dur: 3.2, cap: 'Ozon и банк — | *не* *выключая* *VPN*', ids: ['ozon', 'wildberries', 'yandex', 'vk', 'bank'] });
   return s;
 }
+const introEl = () => { let el = $('#intro'); if (!el) { el = document.createElement('div'); el.id = 'intro'; document.body.appendChild(el); introGestures(el); } return el; };
 function introOpen() {
   IN.slides = introSlides(); IN.i = -1; IN.st = 0; IN.paused = false; IN.closing = false;
-  let el = $('#intro'); if (!el) { el = document.createElement('div'); el.id = 'intro'; document.body.appendChild(el); introGestures(el); }
+  const el = introEl();
   if (IN.w) { IN.w.stop(); IN.w = null; }
-  gstStop(); gsClose();
-  el.innerHTML = `<div class="ib"><div class="ib-floor"><i></i></div><div class="ib-st"><div class="in-cap ib-cap"></div><div class="ib-grid"></div></div></div><div class="in-vig"></div>
+  gstStop(); gsClose(); iwStop();
+  el.innerHTML = `<div class="ib"><div class="ib-floor"><i></i></div><canvas class="ib-cv" aria-hidden="true"></canvas><div class="ib-st"><div class="in-cap ib-cap"></div><div class="ib-grid"></div></div></div><div class="in-vig"></div>
     <div class="in-top"><div class="in-bars">${IN.slides.map(() => '<i><b></b></i>').join('')}</div><button class="in-skip" data-act="intro-skip">Пропустить</button></div>`;
   el.classList.remove('closing', 'loading', 'fin', 'fin-out'); el.classList.add('open', 'w3');
-  IN.w = introBam(el, IN.slides);
-  introGo(0);
   PF.back(true);
-  cancelAnimationFrame(IN.raf); IN.last = 0; IN.raf = requestAnimationFrame(introLoop);
+  // значки — в настоящем 3D (three.js); пока он грузится (не дольше трёх секунд), сцена ждёт. Не загрузился или WebGL нет — те же удары плоскими плитками
+  let begun = false;
+  const begin = w3 => { if (begun || !el.classList.contains('open') || IN.closing) { if (w3) w3.stop(); return; } begun = true;
+    IN.w = introBam(el, IN.slides, w3); introGo(0); cancelAnimationFrame(IN.raf); IN.last = 0; IN.raf = requestAnimationFrame(introLoop); };
+  const wd = setTimeout(() => begin(null), 3000);
+  loadThree().then(() => { clearTimeout(wd); let w3 = null; if (!begun) { try { w3 = iconWorld($('.ib-cv', el), { mode: 'intro' }); el.querySelector('.ib').classList.add('d3'); } catch (e) { w3 = null; } } begin(w3); }).catch(() => { clearTimeout(wd); begin(null); });
 }
 function introGo(i) {
   const el = $('#intro'), n = IN.slides.length; if (!el || i < 0 || i >= n || i === IN.i) return;
@@ -3453,20 +3284,120 @@ function introLoop(now) {
   else if (!IN.paused && IN.st > dur && !IN.closing) introClose(true);   // последняя группа досмотрена — удар логотипа
   IN.raf = requestAnimationFrame(introLoop);
 }
+/* Значки в настоящем 3D (three.js): каждая плитка — объёмная пластина с фаской, глянцем и отражениями, на лицевой и обратной
+   стороне — значок приложения. Плитка влетает из глубины, вращаясь вокруг своей оси (быстро → замедление), на ней кружок загрузки —
+   щелчок: полный оборот с разгоном и торможением, плитка загорается, вспышка и кольцо в цвет бренда, лаймовая галочка.
+   Два вида одной сцены: 'intro' — группы по тезисам (время ведёт introBam: set(ids…) и draw(t)); 'bg' — фон стартового экрана:
+   карусель, значки по одному выходят вперёд и «открываются» (идёт сама). Фон прозрачный; stop() освобождает WebGL. */
+function iconWorld(cv, o) {
+  const T = window.THREE, TAU = Math.PI * 2, bg = o.mode === 'bg', mx = x => Math.max(.001, x);
+  const ren = new T.WebGLRenderer({ canvas: cv, alpha: true, antialias: true, powerPreference: 'high-performance' });
+  ren.setPixelRatio(Math.min(2, devicePixelRatio || 1)); ren.outputColorSpace = T.SRGBColorSpace; ren.toneMapping = T.ACESFilmicToneMapping; ren.toneMappingExposure = 1.1; ren.setClearColor(0, 0);
+  const scene = new T.Scene(), cam = new T.PerspectiveCamera(36, 1, 10, 6000);
+  let W = 1, H = 1, dist = 900, R = 220, dead = false;
+  const fit = () => { W = cv.clientWidth || 1; H = cv.clientHeight || 1; ren.setSize(W, H, false); cam.aspect = W / H; const th = Math.tan(cam.fov * Math.PI / 360);
+    if (bg) { dist = 900; R = Math.max(190, Math.min(330, 2 * dist * th * cam.aspect * .8)); cam.setViewOffset(W, H, 0, H * .045, W, H); }
+    else { dist = Math.max(640, 392 / (2 * th * cam.aspect)); cam.setViewOffset(W, H, 0, -H * .06, W, H); }
+    cam.position.set(0, bg ? 90 : 0, dist); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix(); };
+  const cnv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
+  const rr2 = (g, x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+  const tex = c => { const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t; };
+  const mkTex = (w, h, draw) => { const [c, g] = cnv(w, h); draw(g); return tex(c); };
+  const FONT = '-apple-system, "SF Pro Display", system-ui, "Segoe UI", Roboto, sans-serif';
+  const glowTex = mkTex(128, 128, g => { const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.25, 'rgba(255,255,255,.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); });
+  const ringTex = mkTex(128, 128, g => { g.strokeStyle = '#fff'; g.lineWidth = 5; g.beginPath(); g.arc(64, 64, 58, 0, TAU); g.stroke(); });
+  const arcTex = mkTex(128, 128, g => { g.lineCap = 'round'; g.lineWidth = 12; g.strokeStyle = 'rgba(255,255,255,.25)'; g.beginPath(); g.arc(64, 64, 46, 0, TAU); g.stroke(); g.strokeStyle = '#fff'; g.beginPath(); g.arc(64, 64, 46, 0, TAU * .3); g.stroke(); });
+  const okTex = mkTex(128, 128, g => { g.fillStyle = '#08080a'; g.beginPath(); g.arc(64, 64, 62, 0, TAU); g.fill(); g.fillStyle = '#b8f33c'; g.beginPath(); g.arc(64, 64, 52, 0, TAU); g.fill();
+    g.strokeStyle = '#0c1400'; g.lineWidth = 13; g.lineCap = g.lineJoin = 'round'; g.beginPath(); g.moveTo(40, 66); g.lineTo(57, 83); g.lineTo(89, 47); g.stroke(); });
+  const spr = (map, color, add) => new T.Sprite(new T.SpriteMaterial({ map, color: color == null ? 0xffffff : color, transparent: true, opacity: 0, depthWrite: false, depthTest: !add, blending: add ? T.AdditiveBlending : T.NormalBlending }));
+  const faceTex = id => mkTex(256, 256, g => { const b = BR[id]; let f = b.bg;
+    if (b.gr) { f = g.createLinearGradient(0, 256, 256, 0); b.gr.forEach((x, i) => f.addColorStop(i / (b.gr.length - 1), x)); }
+    g.fillStyle = f; rr2(g, 3, 3, 250, 250, 60); g.fill(); g.strokeStyle = 'rgba(255,255,255,.2)'; g.lineWidth = 4; rr2(g, 5, 5, 246, 246, 58); g.stroke();
+    if (b.d) { const k = (b.cls === 'lg' ? .68 : .56) * 256 / 24, p = new Path2D(b.d), put = (dx, dy, col) => { g.save(); g.translate(128 - 12 * k + dx, 128 - 12 * k + dy); g.scale(k, k);
+        if (col === 'gem') { col = g.createLinearGradient(0, 24, 24, 0); col.addColorStop(0, '#4285f4'); col.addColorStop(.55, '#9b72cb'); col.addColorStop(1, '#d96570'); } g.fillStyle = col; g.fill(p); g.restore(); };
+      if (b.cls === 'tt') { put(-5, -4, '#25f4ee'); put(5, 4, '#fe2c55'); } put(0, 0, id === 'googlegemini' ? 'gem' : b.fg); }
+    else if (b.tx) { g.fillStyle = b.fg; g.font = `800 ${b.cls === 'big' ? 150 : 66}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(b.tx, 128, b.cls === 'big' ? 136 : 132); }
+    else { g.strokeStyle = b.fg; g.lineWidth = 11; g.lineJoin = g.lineCap = 'round'; rr2(g, 66, 84, 124, 92, 20); g.stroke(); g.beginPath(); g.moveTo(66, 118); g.lineTo(190, 118); g.stroke(); g.beginPath(); g.moveTo(150, 148); g.lineTo(164, 148); g.stroke(); } });
+  const env = mkTex(64, 32, g => { const gr = g.createLinearGradient(0, 0, 0, 32); gr.addColorStop(0, '#c9d0de'); gr.addColorStop(.42, '#30333c'); gr.addColorStop(.58, '#0c0c10'); gr.addColorStop(1, '#1b260b'); g.fillStyle = gr; g.fillRect(0, 0, 64, 32);
+    g.fillStyle = '#ffffff'; g.fillRect(6, 2, 14, 7); g.fillRect(38, 4, 5, 4); g.fillStyle = '#d9ff8a'; g.fillRect(48, 10, 8, 4); });
+  env.mapping = T.EquirectangularReflectionMapping; scene.environment = env;
+  scene.add(new T.HemisphereLight(0xb0b8d0, 0x08080a, .7));
+  const key = new T.DirectionalLight(0xffffff, 1.7); key.position.set(-300, 500, 700); scene.add(key);
+  const rim = new T.DirectionalLight(0xb8f33c, .7); rim.position.set(400, 100, -500); scene.add(rim);
+  const rrShape = (w, h, r) => { const s = new T.Shape(), x = -w / 2, y = -h / 2; s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r); s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h); s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r); s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y); return s; };
+  const bodyG = (() => { const b = 5, g = new T.ExtrudeGeometry(rrShape(90, 90, 18), { depth: 8, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 5, curveSegments: 10 }); g.center(); g.computeVertexNormals(); return g; })(), faceG = new T.PlaneGeometry(92, 92);
+  const mk = id => { const b = BR[id], map = faceTex(id), Hh = new T.Group(), Ss = new T.Group(); Hh.add(Ss);
+    Ss.add(new T.Mesh(bodyG, new T.MeshStandardMaterial({ color: new T.Color(b.hit).lerp(new T.Color(0x101014), .5), roughness: .26, metalness: .8, envMapIntensity: 1.4 })));
+    const fm = new T.MeshStandardMaterial({ map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: .5, roughness: .3, metalness: 0, envMapIntensity: .8, alphaTest: .5 });
+    const f1 = new T.Mesh(faceG, fm); f1.position.z = 9.2; Ss.add(f1); const f2 = new T.Mesh(faceG, fm); f2.position.z = -9.2; f2.rotation.y = Math.PI; Ss.add(f2);
+    const gl = spr(glowTex, b.hit, true); gl.position.z = -40; Hh.add(gl); const ring = spr(ringTex, b.hit, true); Hh.add(ring);
+    const ld = spr(arcTex); ld.position.z = 40; ld.scale.set(38, 38, 1); Hh.add(ld); const ok = spr(okTex); ok.position.set(42, -42, 44); Hh.add(ok);
+    Hh.visible = false; scene.add(Hh); return { id, H: Hh, S: Ss, fm, gl, ring, ld, ok, k: 0, x: 0, y: 0, sc: 1, t0: 0 }; };
+  const FLY = .5, OPEN = .17, pool = {}; let tiles = [], DUR = 3;
+  const fx = (o, v, op, out) => {   // вспышка, кольцо, кружок загрузки, галочка — по времени v от удара
+    const rq = seg(v, 0, .5), gq = seg(v, 0, .8), ok = EZ.back(seg(v, OPEN + .3, OPEN + .56));
+    o.ring.material.opacity = v >= 0 ? .9 * (1 - rq) : 0; o.ring.scale.setScalar(110 + 130 * EZ.out(rq));
+    o.gl.material.opacity = v >= 0 ? (.8 * (1 - gq) + .2 * op) * (1 - out) : 0; o.gl.scale.setScalar(200 + 190 * EZ.out(gq));
+    o.ld.material.opacity = (1 - op) * seg(v, -.12, -.02); o.ld.material.rotation = -performance.now() / 110;
+    o.ok.scale.setScalar(mx(30 * ok)); o.ok.material.opacity = ok > .01 ? 1 - out : 0;
+    const lit = .26 + .74 * op; o.fm.color.setScalar(lit); o.fm.emissiveIntensity = .5 * lit + .55 * Math.sin(Math.PI * seg(v, OPEN, OPEN + .5)); };
+  function set(ids, t0, step, dur) {
+    Object.keys(pool).forEach(k => { pool[k].H.visible = false; }); DUR = dur; tiles = [];
+    const n = ids.length, rows = n === 5 ? [3, 2] : n === 4 ? [2, 2] : [n], sc = n === 4 ? 1.14 : n === 3 ? 1.04 : 1, P = 124 * sc; let k = 0;
+    rows.forEach((c, r) => { for (let j = 0; j < c; j++, k++) { const t = pool[ids[k]] || (pool[ids[k]] = mk(ids[k])); t.k = k; t.x = (j - (c - 1) / 2) * P; t.y = ((rows.length - 1) / 2 - r) * P; t.sc = sc; t.t0 = t0 + k * step; tiles.push(t); } });
+  }
+  function draw(t, G) {
+    if (dead) return 0; let n = 0; const out = REDUCED ? 0 : EZ.in(seg(t, DUR - .25, DUR));
+    tiles.forEach(o => { const u = t - o.t0; if (u < 0) { o.H.visible = false; return; } o.H.visible = true;
+      const p = seg(u, 0, FLY), e = 1 - Math.pow(1 - p, 4), v = u - FLY, dir = o.k % 2 ? 1 : -1, hit = Math.sin(Math.PI * seg(v, 0, .22)), op = seg(v, OPEN, OPEN + .2), flip = EZ.inOut(seg(v, OPEN - .03, OPEN + .52)), idle = seg(v, .7, 1.4);
+      if (v >= 0) n++;
+      o.H.position.set(o.x + dir * 260 * (1 - e), o.y + 320 * (1 - e) + Math.sin(G * 1.4 + o.k * 1.7) * 4 * idle + 420 * out, -1600 * (1 - e) + 760 * out);
+      o.H.scale.setScalar(mx(o.sc * (1 - .1 * hit) * (1 - .4 * out)));
+      o.S.rotation.set((1 - e) * 1.5 + Math.sin(G * .8 + o.k * 2) * .14 * idle - out * 1.6, dir * (1 - e) * TAU * 2.25 + flip * TAU + Math.sin(G * .95 + o.k) * .34 * idle + out * 5 * dir, (1 - e) * .5 * dir);
+      fx(o, v, op, out); });
+    ren.render(scene, cam); return n;
+  }
+  // фон стартового экрана: карусель; раз в шаг вперёд выходит следующий значок и «открывается»
+  const N = bg ? o.ids.length : 0, STEP = 1.3; let raf = 0, last = 0, tt = 0, GG = 0;
+  if (bg) tiles = o.ids.map((id, k) => { const t = mk(id); t.k = k; t.H.visible = true; return t; });
+  function drawBg() {
+    const i = Math.floor(tt / STEP), f = tt / STEP - i, ph = (i + EZ.inOut(seg(f, 0, .5))) * TAU / N, h = (i + 1) % N, hp = i % N;
+    tiles.forEach(o => { let a = o.k / N * TAU - ph; a = Math.atan2(Math.sin(a), Math.cos(a));
+      const z01 = (Math.cos(a) + 1) / 2, near = Math.pow(Math.max(0, Math.cos(a)), 8), hero = o.k === h, v = hero ? (f - .5) * STEP : o.k === hp ? 9 : -9;
+      const op = hero ? seg(v, OPEN, OPEN + .2) : o.k === hp ? 1 - seg(f, .1, .45) : 0, flip = hero ? EZ.inOut(seg(v, OPEN - .03, OPEN + .52)) : 0;
+      o.H.position.set(Math.sin(a) * R, Math.sin(a * 2 + GG * .5) * 12 + Math.sin(GG * 1.1 + o.k) * 5 + 14 * near, Math.cos(a) * R * .85 - R * .35);
+      o.H.scale.setScalar(.36 + .16 * z01 + .4 * near - (hero ? .08 * Math.sin(Math.PI * seg(v, 0, .22)) : 0));
+      o.S.rotation.set(Math.sin(GG * .7 + o.k * 2) * .16 - .12 * near, a * .85 + flip * TAU + Math.sin(GG * .8 + o.k) * .28 * (1 - near), 0);
+      fx(o, hero ? v : -9, 0, 0);
+      const lit = .16 + .34 * z01 + .5 * Math.max(op, near * .4); o.fm.color.setScalar(lit); o.fm.emissiveIntensity = .5 * lit + (hero ? .55 * Math.sin(Math.PI * seg(v, OPEN, OPEN + .5)) : 0);
+      const ok = hero ? EZ.back(seg(v, OPEN + .3, OPEN + .56)) : o.k === hp ? 1 - seg(f, 0, .3) : 0; o.ok.scale.setScalar(mx(30 * ok)); o.ok.material.opacity = ok > .01 ? 1 : 0; });
+    ren.render(scene, cam);
+  }
+  function loop(now) { if (dead) return; if (!cv.isConnected) return api.stop(); raf = requestAnimationFrame(loop);
+    const dt = last ? Math.min(.05, (now - last) / 1000) : 0; last = now; if (document.hidden) return; tt += dt; GG += dt; drawBg(); }
+  fit(); const ro = window.ResizeObserver ? new ResizeObserver(() => { fit(); if (bg && REDUCED) drawBg(); }) : null; if (ro) ro.observe(cv);
+  const api = { set, draw, stop() {
+    if (dead) return; dead = true; cancelAnimationFrame(raf); if (ro) ro.disconnect(); cv.style.visibility = 'hidden';
+    scene.traverse(m => { if (m.geometry) m.geometry.dispose(); const ms = m.material ? (Array.isArray(m.material) ? m.material : [m.material]) : []; ms.forEach(x => { if (x.map) x.map.dispose(); x.dispose(); }); });
+    env.dispose(); try { ren.dispose(); ren.forceContextLoss(); } catch (e) { /* нет */ } } };
+  if (bg) { if (REDUCED) { tt = STEP * .97; drawBg(); } else raf = requestAnimationFrame(loop); }
+  return api;
+}
 /* сцена монтажа: go(i) собирает плитки группы, tick(dt, t) расставляет всё по времени t от начала группы */
-function introBam(el, slides) {
+function introBam(el, slides, w3) {
   const st = $('.ib-st', el), grid = $('.ib-grid', el), capEl = $('.ib-cap', el), floor = $('.ib-floor i', el);
   let tiles = [], words = [], cur = -1, G = 0, hits = 0, dur = 3;
-  const FLY = .2, OPEN = .17;   // влёт до удара; кружок загрузки до щелчка
+  const FLY = w3 ? .5 : .2, OPEN = .17;   // влёт до удара (в 3D — с вращением, дольше); кружок загрузки до щелчка
   function go(i) {
     const s = slides[i]; cur = i; hits = 0; dur = s.dur;
-    const step = Math.min(.5, (s.dur - 1.05) / Math.max(1, s.ids.length - 1)), last = .2 + step * (s.ids.length - 1) + FLY;
+    const T0 = w3 ? .05 : .2, step = Math.min(.5, (s.dur - (w3 ? 1.45 : 1.05)) / Math.max(1, s.ids.length - 1)), last = T0 + step * (s.ids.length - 1) + FLY;
+    if (w3) w3.set(s.ids, T0, step, s.dur);
     grid.className = 'ib-grid n' + s.ids.length;
     grid.innerHTML = s.ids.map(id => { const b = BR[id];
       return `<div class="ib-t ${b.cls || ''}" style="--bg:${b.bg};--fg:${b.fg};--hit:${b.hit}"><i class="ib-gl"></i><i class="ib-ring"></i>
         <div class="ib-in">${b.d ? `<svg viewBox="0 0 24 24" aria-hidden="true">${b.defs || ''}<path d="${b.d}"/></svg>` : b.ic ? ic(b.ic) : `<span class="ib-tx">${b.tx}</span>`}<i class="ib-ld"></i></div>
         <b class="ib-ok">${ic('check', 'xs')}</b></div>`; }).join('');
-    tiles = [...grid.children].map((e, k) => ({ e, k, t0: .2 + k * step, gl: e.children[0], ring: e.children[1], inn: e.children[2], lg: e.children[2].firstElementChild, ld: e.children[2].lastElementChild, ok: e.children[3] }));
+    tiles = [...grid.children].map((e, k) => ({ e, k, t0: T0 + k * step, gl: e.children[0], ring: e.children[1], inn: e.children[2], lg: e.children[2].firstElementChild, ld: e.children[2].lastElementChild, ok: e.children[3] }));
     let wt = .1, at = last + .04;
     capEl.innerHTML = s.cap.split(' ').map(w => w === '|' ? '<br>' : `<span class="${w[0] === '*' ? 'acc' : ''}">${esc(w.replace(/\*/g, ''))}</span>`).join(' ');
     words = [...capEl.querySelectorAll('span')].map(e => { const acc = e.classList.contains('acc'), t = acc ? at : wt; if (acc) at += .09; else wt += .08; return { e, t, acc }; });
@@ -3474,7 +3405,8 @@ function introBam(el, slides) {
   function tick(dt, t) {
     if (cur < 0) return; G += dt; if (REDUCED) { t = dur - .35; G = 0; }
     const out = REDUCED ? 0 : EZ.in(seg(t, dur - .2, dur)); let shake = 0, n = 0;
-    tiles.forEach(o => { const u = t - o.t0, s = o.e.style;
+    if (w3) { n = w3.draw(t, G); tiles.forEach(o => { const v = t - o.t0 - FLY; if (v >= 0 && v < .16) shake = Math.max(shake, Math.sin(v * 60) * 4 * (1 - v / .16)); }); }
+    else tiles.forEach(o => { const u = t - o.t0, s = o.e.style;
       if (u < 0) { s.opacity = 0; return; }
       const p = seg(u, 0, FLY), far = 1 - p * p * p, v = u - FLY, hit = Math.sin(Math.PI * seg(v, 0, .2)), op = seg(v, OPEN, OPEN + .1), dir = o.k % 2 ? 1 : -1;
       if (v >= 0) n++;
@@ -3492,7 +3424,7 @@ function introBam(el, slides) {
     st.style.opacity = (1 - out).toFixed(3); st.style.transform = `translate3d(0,${(shake - 34 * out).toFixed(1)}px,0) scale(${(1 - .08 * out).toFixed(3)})`;
     if (floor) floor.style.transform = `translate3d(0,${((G * 110) % 56).toFixed(1)}px,0)`;
   }
-  return { go, tick, stop() { tiles = []; words = []; cur = -1; } };
+  return { go, tick, stop() { tiles = []; words = []; cur = -1; if (w3) { w3.stop(); w3 = null; } } };
 }
 function introClose(fin) {   // fin — досмотрели до конца: сначала «Добро пожаловать»
   const el = $('#intro'); if (!el || !el.classList.contains('open') || IN.closing) return;
@@ -3510,7 +3442,7 @@ function introDone() {
 /* Финал (end card): 3D гаснет, крупно проявляется знак логотипа (лента протягивается, по ней пробегает блик), под ним — фирменная надпись,
    ниже, мельче, — «Добро пожаловать». Логотип — главный в кадре, текст — подпись к нему.
    Потом знак и надпись улетают каждый на своё место в шапке, интро растворяется, а главный экран собирается по элементам. */
-function introFinale(el) {
+function introFinale(el, after) {
   IN.closing = true;
   const f = document.createElement('div'); f.className = 'in-fin bam';
   f.innerHTML = `<div class="fin-bg"></div><div class="fin-c"><i class="fin-ring"></i><div class="fin-lg mk-sh"><img src="brand/mark-lime-hd.png" alt="" draggable="false"></div>
@@ -3521,8 +3453,7 @@ function introFinale(el) {
   setTimeout(() => {
     if (!el.classList.contains('open')) return;
     if (!S.stack.length) go(S.tab, true);   // свежий экран под интро: кольцо дней наполнится и цифры докрутятся уже на глазах
-    const sth = $('#view .st-hero'), to = sth || $('#view .nav .brand');   // стартовый экран APK (гость) — логотип встаёт на его место
-    if (sth) sth.classList.add('still');
+    const sth = null, to = $('#view .nav .brand');
     f.classList.add('out'); el.classList.add('fin-out');
     uiBuild(.22, to ? .6 : 0);
     const fly = (a, b) => { if (!a || !b) return;   // a уменьшается и встаёт ровно на место b
@@ -3530,7 +3461,7 @@ function introFinale(el) {
       a.style.animation = 'none'; a.style.opacity = '1'; void a.offsetWidth; a.classList.add('fly');
       a.style.transform = `translate(${(r2.left - r1.left).toFixed(1)}px, ${(r2.top - r1.top).toFixed(1)}px) scale(${k.toFixed(3)})`; a.style.opacity = '0'; };
     if (to) { fly($('.fin-lg', f), $(sth ? '.hero-lg img' : '.b-ic img', to)); fly($('.fin-wm .b-wm', f), $('.b-wm', to)); }
-    setTimeout(introDone, 1050);
+    setTimeout(() => { introDone(); if (after) after(); }, 1050);
   }, 2300);
 }
 /* Интерфейс собирается по элементам — шапка, кольцо дней, строки, кнопка — один за другим (после интро).
@@ -3893,28 +3824,52 @@ async function appGuest() {
 const appStartOn = () => APP && !!S.me && !!S.me.guest && !S.noCode;
 function appStart(el) {
   const inf = appJ('info', {});
-  el.innerHTML = `<div class="hero ap-hero st-hero" style="--glow:184, 243, 60"><span class="halo h3"></span><span class="halo h2"></span><span class="halo h1"></span>
-      <span class="hero-lock"><span class="hero-lg mk-sh"><img src="brand/mark-lime-hd.png" alt="" draggable="false"></span>${brandWm((S.me.server && S.me.server.name) || inf.name || 'VPN')}</span></div>
+  el.innerHTML = `<canvas class="st-bg" aria-hidden="true"></canvas>
+    <div class="st-top"><span class="st-lg mk-sh"><img src="brand/mark-lime-hd.png" alt="" draggable="false"></span>${brandWm((S.me.server && S.me.server.name) || inf.name || 'VPN')}</div>
+    <div class="st-mid"></div>
     <label class="st-code"><b class="st-t">Введите код</b>
       <span class="st-cells">${[0, 1, 2, 3, 4, 5].map(k => `<i style="--i:${k}"></i>${k === 2 ? '<em></em>' : ''}`).join('')}</span>
       <input id="ap-code" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" maxlength="7" aria-label="Код входа"></label>
-    <button class="st-no" data-act="ap-nocode">У меня нет кода</button>`;
+    <div class="st-acts"><button class="pill st-go" data-act="ap-enter">Войти</button><button class="st-no" data-act="ap-nocode">У меня нет кода</button></div>`;
   dock('');
-  const inp = $('#ap-code', el), box = $('.st-cells', el), cells = [...box.querySelectorAll('i')]; let sent = false;
+  const inp = $('#ap-code', el), box = $('.st-cells', el), goB = $('.st-go', el), cells = [...box.querySelectorAll('i')]; let sent = false;
   const paint = () => { const d = inp.value.replace(/\D/g, '').slice(0, 6); if (inp.value !== d) inp.value = d;
     const foc = document.activeElement === inp;
     cells.forEach((c, k) => { const ch = d[k] || ''; if (c.textContent !== ch) { c.textContent = ch; c.classList.remove('pop'); if (ch) { void c.offsetWidth; c.classList.add('pop'); } }
       c.classList.toggle('on', !!ch); c.classList.toggle('cur', foc && k === Math.min(d.length, 5)); });
-    return d; };
-  const send = async () => {   // шесть цифр — входим сами, без кнопки
-    if (sent) return; sent = true; box.classList.add('busy'); inp.blur();
-    try { const d = await appLoginRaw('/app/login', { method: 'POST', body: JSON.stringify({ code: inp.value, name: inf.model || '' }) }); box.classList.remove('busy'); box.classList.add('ok'); appSignedIn(d.token); }
-    catch (e) { box.classList.remove('busy'); box.classList.add('err'); fail(e); setTimeout(() => { box.classList.remove('err'); inp.value = ''; paint(); sent = false; }, 560); } };
+    goB.classList.toggle('dim', d.length < 6); return d; };
+  const send = async () => {   // шесть цифр — входим сами; кнопка «Войти» делает то же
+    if (sent) return; if (inp.value.length < 6) { inp.focus(); return; }
+    sent = true; box.classList.add('busy'); inp.blur();
+    try {
+      const d = await appLoginRaw('/app/login', { method: 'POST', body: JSON.stringify({ code: inp.value, name: inf.model || '' }) });
+      if (S.loginSim) { S.loginSim = false; if (S.meSaved) { S.me = S.meSaved; S.meSaved = null; } S.noCode = true; }   // превью: пример входа — возвращаемся в демо-аккаунт
+      else { clearTimeout(apPollT); NATIVE.setToken(d.token); await appMe(); }
+      box.classList.remove('busy'); box.classList.add('ok'); haptic('ok'); renderTabs();
+      setTimeout(() => hello(), 380);   // приветствие — и логотип улетает в шапку главного экрана
+    } catch (e) { box.classList.remove('busy'); box.classList.add('err'); fail(e); setTimeout(() => { box.classList.remove('err'); inp.value = ''; paint(); sent = false; }, 560); } };
+  el._send = send;
   inp.addEventListener('input', () => { const n = inp.value.replace(/\D/g, '').length, d = paint(); if (n) hapticSel(); if (d.length === 6) send(); });
   inp.addEventListener('focus', paint); inp.addEventListener('blur', paint);
   inp.addEventListener('focus', async () => {   // код скопирован со страницы подарка — подставляем сами, вход идёт сразу
     try { const c = ((await navigator.clipboard.readText()) || '').trim(); if (/^\d{3}\s?\d{3}$/.test(c) && !inp.value && inp.isConnected) { inp.value = c.replace(/\D/g, ''); paint(); send(); } } catch (e) { /* буфер не дали — введёт сам */ }
   }, { once: true });
+  paint(); iwStart($('.st-bg', el));
+}
+/* фон стартового экрана — та же 3D-сцена значков, что в интро, каруселью (iconWorld 'bg'); без 3D экран просто без фона */
+function iwStop() { if (IW.w) { try { IW.w.stop(); } catch (e) { /* уже */ } } IW.w = null; IW.host = null; }
+function iwStart(cv) {
+  iwStop(); if (!cv) return; IW.host = cv;
+  loadThree().then(() => { if (IW.host !== cv || !cv.isConnected || $('#intro.open')) return;
+    try { IW.w = iconWorld(cv, { mode: 'bg', ids: introSlides().reduce((a, x) => a.concat(x.ids), []) }); cv.classList.add('on'); } catch (e) { IW.w = null; } }).catch(() => {});
+}
+/* приветствие (код принят или «У меня нет кода»): удар логотипа, «Добро пожаловать», логотип улетает на своё место в шапке */
+function hello(after) {
+  iwStop(); LS.set(INTRO_KEY, '1');
+  if (REDUCED) { go('home', true); if (after) after(); return; }
+  const el = introEl(); cancelAnimationFrame(IN.raf); if (IN.w) { IN.w.stop(); IN.w = null; }
+  el.innerHTML = ''; el.classList.remove('closing', 'loading', 'w3', 'fin', 'fin-out'); el.classList.add('open'); PF.back(true);
+  introFinale(el, after);
 }
 /* подписки нет (гость или вошёл без ключа): то же кольцо — «0 дней»; «Подключить VPN» → тариф; ключ из бота — «У меня есть ключ» */
 function appHomeNew(el, top) {
@@ -4091,7 +4046,8 @@ Object.assign(A, {
   'ap-sim-guest': el => busy(el, async () => { const pub = await appLoginRaw('/app/public'); sheetClose();
     if (!S.meSaved) S.meSaved = S.me; S.me = appGuestMe(pub); S.loginSim = true; S.noCode = false; S.stack.splice(0).forEach(t => t.el.remove()); go('home', true); }),
   'ap-key': () => appKeySheet(),
-  'ap-nocode': () => { S.noCode = true; haptic(); go('home', true); uiBuild(.04); },
+  'ap-nocode': () => { S.noCode = true; haptic(); hello(() => { if (cState() === 'new' && !SH.open) A.buy(); }); },   // приветствие — и сразу тариф
+  'ap-enter': () => { const p = $('#view .screen .pg'); if (p && p._send) p._send(); },
   'ap-scan': () => appScan(),
   'ap-paste': () => appPaste(),
   'ap-kfile': () => { const i = $('#ap-kin'); if (i) i.click(); },
@@ -4175,7 +4131,7 @@ function pvBar() { /* полоса превью сверху: чья роль, �
     // интро — один раз: новому (ещё без ключа) — сразу, чем мы отличаемся; у кого ключ уже есть — после того, как VPN заработал,
     // а не между подарком и первым включением
     const inSt = adm ? '' : cState();
-    if ((PREVIEW || INTRO_LIVE) && !adm && !open && !LS.get(INTRO_KEY) && (inSt === 'new' || inSt === 'ok')) introOpen();
+    if ((PREVIEW || INTRO_LIVE) && !adm && !open && !LS.get(INTRO_KEY) && (inSt === 'new' || inSt === 'ok') && !appStartOn()) introOpen();
     if (open === 'connect' && !adm && cState() === 'fresh') flowStart();
     else if (open === 'split' && !adm && S.me.split.has_file) splitSheet();
     else if (open === 'support') push(pgSupport);
