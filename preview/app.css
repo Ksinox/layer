@@ -1769,8 +1769,10 @@ button.nt:active { background: var(--surface-2); }
 /* одна рамка подарка на всю сессию (GX): лежит во весь экран; скрыта, пока не нужна. slot — окно подарка: видно и принимает касания только
    место подарка (clip-path идёт за .gst); stage — сцена отправки: весь экран, под кнопками сцены (#gsend) и над её фоном (#gsbk);
    phone — показ: рамка — экран телефона (свёрстан крупнее и уменьшен: макро возвращает его к 1:1) */
-.gx { position: fixed; inset: 0; z-index: 41; visibility: hidden; pointer-events: none; }
-.gx.on { visibility: visible; }
+/* прячем прозрачностью, не visibility: скрытую (visibility/display) рамку с чужого адреса браузер замораживает — нет кадров, и она
+   не может приготовиться (превью с GitHub Pages: страница — Pages, подарок — сервер). Прозрачная рамка готовится, в «hold» не рисует */
+.gx { position: fixed; inset: 0; z-index: 41; opacity: 0; pointer-events: none; }
+.gx.on { opacity: 1; }
 .gx.slot.on { pointer-events: auto; }
 .gx.stage { z-index: 54; transition: opacity .45s var(--ease), transform .5s var(--ease); }
 .gx.stage.out { opacity: 0; transform: translateY(-10%) scale(.7); }
