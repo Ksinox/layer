@@ -1196,7 +1196,7 @@ function gstMount(o) {
    и отправка вызывается прямо в её обработчике. o: {url, card, send(el), copy(el)?, wait?} */
 const GS = { o: null, w: null, fr: null, loaded: false, packed: false, shown: false, t: 0 };
 const gsLook = url => { try { const u = new URL(url, location.href); if (!/^\/gift\/[\w-]+$/.test(u.pathname)) return '';
-  if (PREVIEW) return location.origin + u.pathname + '?look=1&pv=1';   // превью: страница подарка — тоже из превью и с того же адреса
+  if (PREVIEW) return SRV_ORIGIN() + u.pathname + '?look=1&pv=1';   // превью: страница подарка — тоже из превью; с сервера (на GitHub Pages — API_BASE), в dev-туннеле — тот же адрес
   return location.protocol === 'https:' && u.protocol !== 'https:' ? '' : u.origin + u.pathname + '?look=1'; } catch (e) { return ''; } };
 function gsOpen(o) {
   gsClose(); gstStop(); if (SH.open) sheetClose();
