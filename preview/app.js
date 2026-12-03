@@ -3617,7 +3617,7 @@ function appSt() {
 }
 /* у админа внизу таб-капсула — VPN этого телефона строкой на «Сегодня» */
 function appAdmRow() { const s = appSt();
-  return `<div class="group ap-adm"><button class="row" data-act="vpn-toggle"><span class="ic ${s.cls === 'on' ? 'acc' : ''}">${ic('power')}</span><span class="tx"><b>VPN на этом телефоне</b><small><i class="dot-s ${s.cls}"></i>${s.tx}</small></span><span class="switch ${s.on ? 'on' : ''}"></span></button></div>`; }
+  return `<div class="group ap-adm"><button class="row" data-act="vpn-toggle"><span class="ic ${s.cls === 'on' ? 'acc' : ''}">${ic('power')}</span><span class="tx"><b>VPN на ${KINDS[HERE].here}</b><small><i class="dot-s ${s.cls}"></i>${s.tx}</small></span><span class="switch ${s.on ? 'on' : ''}"></span></button></div>`; }
 function appTab(tab) {
   if (!isAdm() || tab !== 'today' || !appVpnOk()) return;
   const td = $('#scr .td'); if (td) td.insertAdjacentHTML('beforebegin', appAdmRow());
@@ -3803,7 +3803,7 @@ function ntSeen(el) {
 /* Android 13+: уведомления — с разрешения. Выключены — строка с переключателем, включил — она уезжает */
 function ntPermPaint(el) {
   const w = $('.nt-perm-w', el); if (!w) return;
-  w.innerHTML = ntNative('notifState') === 'off' ? `<div class="group nt-perm"><button class="row" data-act="nt-on"><span class="ic warn">${ic('bell')}</span><span class="tx"><b>Уведомления на телефоне</b></span><span class="switch"></span></button></div>` : '';
+  w.innerHTML = ntNative('notifState') === 'off' ? `<div class="group nt-perm"><button class="row" data-act="nt-on"><span class="ic warn">${ic('bell')}</span><span class="tx"><b>Уведомления ${WIN ? 'на компьютере' : 'на телефоне'}</b></span><span class="switch"></span></button></div>` : '';
 }
 function ntPerm(st) {
   const pg = ntPage(); if (!pg) return;
@@ -4081,7 +4081,7 @@ async function appScreens() {
 }
 Object.assign(A, {
   'vpn-toggle': () => vpnToggle(),
-  'ap-out': () => sheet(`<h2>Выйти из приложения?</h2><p class="sub">VPN на этом телефоне выключится</p>
+  'ap-out': () => sheet(`<h2>Выйти из приложения?</h2><p class="sub">VPN на ${KINDS[HERE].here} выключится</p>
     <div class="cta-wrap"><button class="pill danger" data-act="ap-out-go">Выйти</button></div>`),
   'ap-out-go': el => busy(el, async () => { try { await api('/api/app/logout', { method: 'POST' }); } catch (e) { /* уже недействителен */ }
     try { Object.keys(localStorage).filter(k => k.startsWith('m1:app:')).forEach(k => localStorage.removeItem(k)); } catch (e) { /* нет */ }   // чужие данные следующему аккаунту не показываем
@@ -4119,7 +4119,7 @@ Object.assign(A, {
   'ap-tog': el => { const s = $('.switch', el), on = s.classList.toggle('on'), r = $('.ap-ru', el); if (r) r.classList.toggle('on', on); hapticSel(); apSave(el); },
   'ap-all': el => { const g = el.closest('.cap').nextElementSibling; $$('.switch, .ap-ru', g).forEach(s => s.classList.add('on')); haptic('ok'); apSave(g); },
   'ap-dev': el => busy(el, async () => {
-    const id = el.dataset.id, body = id === 'new' ? { add: KINDS.phone ? KINDS.phone.t : 'Телефон' } : { id: +id };
+    const id = el.dataset.id, body = id === 'new' ? { add: (KINDS[HERE] || KINDS.phone).t } : { id: +id };   // в Windows-клиенте — «Компьютер»
     const d = await api('/api/app/device', { body });
     S.app = Object.assign({}, S.app, { device: d.device, choose: false, bound: true }); LS.set('myDev', d.device); memoSet('/api/app/info', S.app);
     sheetClose(); if (id === 'new') await appMe(); repaint(); vpnToggle(true);
