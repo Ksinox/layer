@@ -550,6 +550,9 @@ function shMeasure() {
 function shRender() {
   const h = SH.h, app = $('#app');
   shP().style.transform = `translate3d(0, ${(SH.off + SH.H - h).toFixed(1)}px, 0)`;
+  // липкий низ (.sh-foot): низ прокрутки шторки на SH.full - h ниже экрана — держим кнопки у видимого края; при закрытии (ниже
+  // первой высоты) отступ замирает, и кнопки уезжают вместе со шторкой
+  if (SH.foot) SH.foot.style.bottom = Math.max(0, SH.full - Math.max(h, SH.det[0] || 0)).toFixed(1) + 'px';
   const from = SH.H * .55, deep = SH.full > from ? clamp01((h - from) / (SH.full - from)) : 0;
   $('#sheet .scrim').style.opacity = (clamp01(h / (SH.det[0] || SH.fit || 1)) * (.45 + .2 * deep)).toFixed(3);
   if (deep > .002) {
@@ -582,6 +585,7 @@ function sheet(html) {
   const h2 = p.querySelector('.sh-in h2');
   p.querySelector('.sh-title').textContent = h2 ? h2.textContent.trim() : '';
   p.querySelector('.sh-body').addEventListener('scroll', shScroll, { passive: true });
+  SH.foot = p.querySelector('.sh-foot');   // главные кнопки окна прибиты к низу шторки (окно друзей: «Подарить неделю» + копировать)
   s.classList.add('open'); SH.open = true; SH.drag = null;
   if (!was) { SH.h = 0; SH.v = 0; }
   shMeasure(); shRender(); shTo(SH.fit);
@@ -954,7 +958,7 @@ function giftSheet() {
     <div class="gift gf-in">${giftTrack(g)}</div>
     ${g.friends.length ? `<div class="cap">Ваши друзья</div><div class="group">${g.friends.map(f => `<div class="row">${avatar(f.name, f.since, f.active ? '' : 'off')}<span class="tx"><b>${esc(f.name)}</b><small>${st(f)}</small></span>${f.paid && f.active ? `<span class="badge">${ic('check', 'xs')}</span>` : ''}</div>`).join('')}</div>` : ''}
     ${g.bonus ? `<p class="gf-cap">Уже получено за друзей: ${g.bonus} ${daysW(g.bonus)}</p>` : ''}
-    <div class="cta-wrap">${g.can ? `<div class="cta-ic"><button class="pill" data-act="gift-give">${ic('gift', 's')}Подарить неделю</button>
+    <div class="cta-wrap${g.can ? ' sh-foot' : ''}">${g.can ? `<div class="cta-ic"><button class="pill" data-act="gift-give">${ic('gift', 's')}Подарить неделю</button>
       <button class="cpb icb" data-act="gift-copy" aria-label="Скопировать ссылку" title="Скопировать ссылку">${ic('copy')}${ic('check')}</button>${g.save && canDl() ? `<button class="icb" data-act="gift-save" aria-label="Сохранить открытку" title="Сохранить открытку">${ic('download')}</button>` : ''}</div>` : `<div class="note">${esc(g.why)}</div>`}</div>`);
   gstMount();
 }
@@ -1073,7 +1077,7 @@ const gxMode = (m, o) => gxSay('mode:' + JSON.stringify(Object.assign({ m }, o))
 const gstHtml = (mode = 'box') => `<div class="gst ${mode}"><div class="gst-born" aria-hidden="true"><svg viewBox="0 0 ${mode === 'card' ? '170 108' : '112 112'}"><rect x="2" y="2" width="${mode === 'card' ? 166 : 108}" height="${mode === 'card' ? 104 : 108}" rx="${mode === 'card' ? 11 : 14}" pathLength="100"/></svg>${Array.from({ length: 16 }, (_, k) => { const a = k / 16 * 6.283 + (k % 3) * .4, r = 90 + (k * 37) % 70; return `<i style="--x:${(Math.cos(a) * r).toFixed(0)}px;--y:${(Math.sin(a) * r * .7).toFixed(0)}px;--d:${(k * .09).toFixed(2)}s"></i>`; }).join('')}</div></div>`;
 function gstStop() {   // окно подарка закрылось: рамка прячется и замирает (не уничтожается)
   clearInterval(GX.iv); cancelAnimationFrame(GX.raf); GX.iv = GX.raf = 0; if (!GX.host) return;
-  GX.host.classList.remove('on', 'pre'); GX.host = null; GX.key = '';
+  GX.host.classList.remove('on', 'pre'); GX.host = null; GX.key = GX.ck = '';
   if (GX.box) { GX.box.className = 'gx'; GX.box.style.clipPath = ''; } gxSay('pause');
 }
 function gstMount(mode = 'box') {
@@ -1086,7 +1090,9 @@ function gstMount(mode = 'box') {
 function gstGo() {
   const host = GX.host; if (!host || !GX.ok) return;
   const follow = () => { if (GX.host !== host || !GX.box) return; const r = host.getBoundingClientRect(), key = [r.left, r.top, r.width, r.height].map(v => v.toFixed(1)).join(':');
-    if (key !== GX.key) { GX.key = key; GX.box.style.clipPath = `inset(${r.top.toFixed(1)}px ${(GX.box.clientWidth - r.right).toFixed(1)}px ${(GX.box.clientHeight - r.bottom).toFixed(1)}px ${r.left.toFixed(1)}px)`; gxSay('slot:' + key); }
+    const ft = SH.foot && SH.foot.isConnected ? SH.foot.getBoundingClientRect().top : 1e5, cb = Math.min(r.bottom, ft), ck = key + ':' + cb.toFixed(1);   // липкие кнопки внизу шторки — поверх подарка
+    if (ck !== GX.ck) { GX.ck = ck; GX.box.style.clipPath = `inset(${r.top.toFixed(1)}px ${(GX.box.clientWidth - r.right).toFixed(1)}px ${Math.max(0, GX.box.clientHeight - cb).toFixed(1)}px ${r.left.toFixed(1)}px)`; }
+    if (key !== GX.key) { GX.key = key; gxSay('slot:' + key); }
     GX.raf = requestAnimationFrame(follow); };
   cancelAnimationFrame(GX.raf); gxPhone(false); follow(); gxMode(GX.hmode, { vip: 0, play: 1 }); GX.box.className = 'gx slot on'; host.classList.add('on', 'pre');
   if (GX.hmode === 'card') gqPaint(true);
@@ -1101,7 +1107,7 @@ const GS = { o: null, on: false, packed: false, shown: false, lready: false, cap
 function gsOpen(o) {
   gsClose();
   // рамку у окна подарка забираем как есть: подарок остаётся на экране и с того же места уходит в упаковку
-  clearInterval(GX.iv); cancelAnimationFrame(GX.raf); GX.iv = GX.raf = 0; if (GX.host) GX.host.classList.remove('on', 'pre'); GX.host = null; GX.key = '';
+  clearInterval(GX.iv); cancelAnimationFrame(GX.raf); GX.iv = GX.raf = 0; if (GX.host) GX.host.classList.remove('on', 'pre'); GX.host = null; GX.key = GX.ck = '';
   if (SH.open) sheetClose();
   let el = $('#gsend'), bk = $('#gsbk'); if (!el) { el = document.createElement('div'); el.id = 'gsend'; document.body.appendChild(el); }
   if (!bk) { bk = document.createElement('div'); bk.id = 'gsbk'; document.body.appendChild(bk); }
