@@ -141,6 +141,7 @@ button.row:active { background: var(--surface-2); }
 .row .ic.warn { color: var(--warn); }
 .row .ic.dng { color: var(--danger); }
 .row .ic.andr { color: #3DDC84; }
+.row .ic.winc { color: #00A4EF; }
 /* наше приложение: значок + логотип Android, код входа крупно, значок «скопировать» */
 svg.andr { width: 18px; height: 18px; flex: none; }
 h2.ap-t { display: flex; align-items: center; gap: 10px; }
@@ -257,6 +258,11 @@ label.f { display: block; font-size: 12.5px; color: var(--dim); margin: 14px 4px
   opacity: var(--t, 0); transform: translateY(calc((1 - var(--t, 0)) * 5px)); }
 #sheet .sh-body { position: relative; flex: none; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 0 16px; }
 #sheet .sh-in { padding: 2px 0 calc(var(--safe-bottom) + 20px); }
+/* главные кнопки окна внизу шторки (окно друзей): прилипают к видимому краю на любой высоте, над содержимым — фон шторки
+   с мягким переходом сверху; отступ bottom ставит shRender */
+#sheet .sh-foot { position: sticky; bottom: 0; z-index: 2; margin: 8px -16px 0; padding: 22px 16px calc(var(--safe-bottom) + 14px);
+  background: linear-gradient(rgba(16, 16, 19, 0), #101013 24px); }
+#sheet .sh-in:has(> .sh-foot) { padding-bottom: 0; }
 #sheet h2 { font-size: 22px; font-weight: 700; letter-spacing: -.02em; margin: 0 0 4px; }
 #sheet p.sub { margin-bottom: 14px; }
 @keyframes sheetIn { from { transform: translateY(100%); } }
@@ -1774,6 +1780,7 @@ button.nt:active { background: var(--surface-2); }
 .gx { position: fixed; inset: 0; z-index: 41; opacity: 0; pointer-events: none; }
 .gx.on { opacity: 1; }
 .gx.slot.on { pointer-events: auto; }
+body:has(#sheet.dragging) .gx.slot.on { pointer-events: none; }   /* пока тянут шторку, подарок мышь не перехватывает (иначе отпускание уходит в рамку) */
 .gx.stage { z-index: 54; transition: opacity .45s var(--ease), transform .5s var(--ease); }
 .gx.stage.out { opacity: 0; transform: translateY(-10%) scale(.7); }
 .gx-cam, .gx-fr { position: absolute; inset: 0; }

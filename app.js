@@ -246,6 +246,7 @@ const P = {
   split: '<path d="M4 6h5l6 12h5"/><path d="M4 18h5l1.500-3"/><path d="M13.500 9 15 6h5"/>',
   wallet: '<rect x="3.500" y="6" width="17" height="13" rx="3"/><path d="M3.500 10h17"/><path d="M16 14.500h1.500"/>',
   book: '<path d="M5 4.500h10a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/>',
+  windows: '<path d="M4 6.2 11 5.200v6.300H4z"/><path d="M13 4.900 20 4v7.500h-7z"/><path d="M4 12.500h7v6.300L4 17.800z"/><path d="M13 12.500h7V20l-7-.900z"/>',
   android: '<path d="M6 18v-7a6 6 0 0 1 12 0v7z"/><path d="m8 5.500-1.500-2.500"/><path d="m16 5.500 1.500-2.500"/><path d="M9.500 9.500h.01"/><path d="M14.500 9.500h.01"/><path d="M9 18v3"/><path d="M15 18v3"/>',
   apple: '<path d="M16.500 12.500c0-2.200 1.800-3.200 1.900-3.300-1-1.500-2.600-1.700-3.200-1.700-1.400-.100-2.600.800-3.300.800s-1.700-.800-2.900-.800c-1.500 0-2.900.900-3.600 2.200-1.600 2.700-.400 6.700 1.100 8.900.700 1.100 1.600 2.300 2.800 2.200 1.100 0 1.500-.700 2.900-.700s1.700.700 2.900.700 2-1.100 2.700-2.200c.500-.700.900-1.500 1.100-2.300-1.400-.600-2.400-2-2.400-3.800z"/><path d="M14.500 5.200c.600-.800 1-1.800.9-2.900-.900.100-2 .600-2.600 1.400-.600.700-1.100 1.700-.900 2.700 1 .100 2-.500 2.600-1.200z"/>',
   monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/><path d="M12 16v4"/>',
@@ -549,6 +550,9 @@ function shMeasure() {
 function shRender() {
   const h = SH.h, app = $('#app');
   shP().style.transform = `translate3d(0, ${(SH.off + SH.H - h).toFixed(1)}px, 0)`;
+  // липкий низ (.sh-foot): низ прокрутки шторки на SH.full - h ниже экрана — держим кнопки у видимого края; при закрытии (ниже
+  // первой высоты) отступ замирает, и кнопки уезжают вместе со шторкой
+  if (SH.foot) SH.foot.style.bottom = Math.max(0, SH.full - Math.max(h, SH.det[0] || 0)).toFixed(1) + 'px';
   const from = SH.H * .55, deep = SH.full > from ? clamp01((h - from) / (SH.full - from)) : 0;
   $('#sheet .scrim').style.opacity = (clamp01(h / (SH.det[0] || SH.fit || 1)) * (.45 + .2 * deep)).toFixed(3);
   if (deep > .002) {
@@ -581,6 +585,7 @@ function sheet(html) {
   const h2 = p.querySelector('.sh-in h2');
   p.querySelector('.sh-title').textContent = h2 ? h2.textContent.trim() : '';
   p.querySelector('.sh-body').addEventListener('scroll', shScroll, { passive: true });
+  SH.foot = p.querySelector('.sh-foot');   // главные кнопки окна прибиты к низу шторки (окно друзей: «Подарить неделю» + копировать)
   s.classList.add('open'); SH.open = true; SH.drag = null;
   if (!was) { SH.h = 0; SH.v = 0; }
   shMeasure(); shRender(); shTo(SH.fit);
@@ -661,8 +666,15 @@ function shEnd() {
   p.addEventListener('touchend', shEnd, { passive: true });
   p.addEventListener('touchcancel', shEnd, { passive: true });
   p.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.button === 0) shStart(e.clientX, e.clientY, e.target, true); });
-  addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && SH.drag && SH.drag.mouse && shMove(e.clientX, e.clientY)) e.preventDefault(); });
+  addEventListener('pointermove', e => {
+    const d = SH.drag; if (e.pointerType !== 'mouse' || !d || !d.mouse) return;
+    if (!(e.buttons & 1)) return void shEnd();   // кнопку отпустили там, где мы этого не видели (над рамкой подарка, за окном)
+    if (!shMove(e.clientX, e.clientY)) return;
+    e.preventDefault();
+    if (!d.cap) { d.cap = 1; try { p.setPointerCapture(e.pointerId); } catch (er) { /* нет */ } }   // захват — только когда тянем: клики по кнопкам шторки не ломаются
+  });
   addEventListener('pointerup', e => { if (e.pointerType === 'mouse' && SH.drag && SH.drag.mouse) shEnd(); });
+  p.addEventListener('lostpointercapture', e => { if (e.pointerType === 'mouse' && SH.drag && SH.drag.mouse) shEnd(); });
   // отпустили после перетаскивания над кнопкой — это не нажатие
   document.addEventListener('click', e => { if (performance.now() - SH.moved < 350 && e.target.closest('#sheet')) { e.preventDefault(); e.stopPropagation(); } }, true);
   // колёсико мыши: если содержимое не влезло, сначала шторка поднимается до следующей высоты, потом прокрутка
@@ -910,6 +922,7 @@ function extrasBlock(st) {
       ${row(['chat', S.me.support_unread ? 'acc' : ''], 'Написать в поддержку', '', S.me.support_unread ? `<span class="badge">${S.me.support_unread}</span>` : '', 'support')}
       ${row('book', 'Инструкции', '', '', 'guides-open')}</div>
     ${!APP && PLATFORM === 'android' ? `<div class="cap">Приложение</div><div class="group">${row(['android', 'andr'], 'Приложение для Android', '', '', 'apk-me')}</div>` : ''}
+    ${!APP && PLATFORM === 'desktop' && ON_WIN ? `<div class="cap">Приложение</div><div class="group">${row(['windows', 'winc'], 'Приложение для Windows', '', '', 'win-me')}</div>` : ''}
     ${APP ? tgRow() + appOutRow() : ''}`;
 }
 
@@ -945,13 +958,13 @@ function giftSheet() {
     <div class="gift gf-in">${giftTrack(g)}</div>
     ${g.friends.length ? `<div class="cap">Ваши друзья</div><div class="group">${g.friends.map(f => `<div class="row">${avatar(f.name, f.since, f.active ? '' : 'off')}<span class="tx"><b>${esc(f.name)}</b><small>${st(f)}</small></span>${f.paid && f.active ? `<span class="badge">${ic('check', 'xs')}</span>` : ''}</div>`).join('')}</div>` : ''}
     ${g.bonus ? `<p class="gf-cap">Уже получено за друзей: ${g.bonus} ${daysW(g.bonus)}</p>` : ''}
-    <div class="cta-wrap">${g.can ? `<div class="cta-ic"><button class="pill" data-act="gift-give">${ic('gift', 's')}Подарить неделю</button>
+    <div class="cta-wrap${g.can ? ' sh-foot' : ''}">${g.can ? `<div class="cta-ic"><button class="pill" data-act="gift-give">${ic('gift', 's')}Подарить неделю</button>
       <button class="cpb icb" data-act="gift-copy" aria-label="Скопировать ссылку" title="Скопировать ссылку">${ic('copy')}${ic('check')}</button>${g.save && canDl() ? `<button class="icb" data-act="gift-save" aria-label="Сохранить открытку" title="Сохранить открытку">${ic('download')}</button>` : ''}</div>` : `<div class="note">${esc(g.why)}</div>`}</div>`);
   gstMount();
 }
 /* «Подарить близкому»: человек сам видит, что может подарить неделю своим (кнопка у круга дней и один раз — после первого
    включения VPN, когда всё заработало). Окно: одна строка и «Отправить» — меню телефона (Max, WhatsApp, SMS…). */
-const giftCta = st => st === 'ok' && giftCan() ? `<div class="gift-cta"><button class="pill dark gift-btn" data-act="gift-quick"><i class="gb-ic">${ic('gift', 's')}</i>Подарить близкому</button></div>` : '';   // под кругом и строкой VPN
+const giftCta = st => st === 'ok' && giftCan() ? `<div class="gift-cta"><button class="pill dark gift-btn" data-act="gift-quick"><i class="gb-ic">${ic('gift', 's')}</i>Подарить другу</button></div>` : '';   // под кругом и строкой VPN
 const giftCan = () => { const g = S.me && S.me.gift; return !!(g && g.on && g.can && !S.me.sub.own && !S.me.sub.unlim && !S.me.user.gift_from); };
 /* Окно «Подарить близкому» — одна карта-подарок в двух исполнениях (gift.html?card=1 в рамке, та же карта, что получит друг):
    «Неделя» — стальная, бесплатная → «Отправить»; «VIP» — чёрный металл с лаймовой гравировкой, номинал 1/3/6/12 месяцев
@@ -965,7 +978,7 @@ function giftQuick() {
   const l = gqList(); GQ.vip = false; GQ.i = Math.max(0, l.findIndex(t => t.days >= 85 && t.days <= 95));
   sheet(`<div class="gq gq-card">${gstHtml('card')}
     ${l.length ? `<div class="gp-sw gq-sw" data-to="0"><i class="gp-th"></i><button class="on" data-act="gq-kind" data-k="week" aria-pressed="true" aria-label="Неделя">${ic('gift')}</button><button data-act="gq-kind" data-k="vip" aria-pressed="false" aria-label="VIP">${ic('crown')}</button></div>` : ''}
-    <h2>Подарить близкому</h2>
+    <h2>Подарить другу</h2>
     <div class="gq-week"><p class="gq-t">Друг или близкий получит неделю VPN бесплатно</p>
       ${g.first ? `<p class="gq-b">+${g.first} ${daysW(g.first)} вам, когда он оформит подписку</p>` : ''}</div>
     <div class="gq-vip"><button class="icb" data-act="gq-step" data-d="-1" aria-label="Меньше">${ic('chev', 's')}</button><span class="gq-nom"><b></b><small class="num"></small></span><button class="icb" data-act="gq-step" data-d="1" aria-label="Больше">${ic('chev', 's')}</button></div>
@@ -1064,7 +1077,7 @@ const gxMode = (m, o) => gxSay('mode:' + JSON.stringify(Object.assign({ m }, o))
 const gstHtml = (mode = 'box') => `<div class="gst ${mode}"><div class="gst-born" aria-hidden="true"><svg viewBox="0 0 ${mode === 'card' ? '170 108' : '112 112'}"><rect x="2" y="2" width="${mode === 'card' ? 166 : 108}" height="${mode === 'card' ? 104 : 108}" rx="${mode === 'card' ? 11 : 14}" pathLength="100"/></svg>${Array.from({ length: 16 }, (_, k) => { const a = k / 16 * 6.283 + (k % 3) * .4, r = 90 + (k * 37) % 70; return `<i style="--x:${(Math.cos(a) * r).toFixed(0)}px;--y:${(Math.sin(a) * r * .7).toFixed(0)}px;--d:${(k * .09).toFixed(2)}s"></i>`; }).join('')}</div></div>`;
 function gstStop() {   // окно подарка закрылось: рамка прячется и замирает (не уничтожается)
   clearInterval(GX.iv); cancelAnimationFrame(GX.raf); GX.iv = GX.raf = 0; if (!GX.host) return;
-  GX.host.classList.remove('on', 'pre'); GX.host = null; GX.key = '';
+  GX.host.classList.remove('on', 'pre'); GX.host = null; GX.key = GX.ck = '';
   if (GX.box) { GX.box.className = 'gx'; GX.box.style.clipPath = ''; } gxSay('pause');
 }
 function gstMount(mode = 'box') {
@@ -1077,7 +1090,9 @@ function gstMount(mode = 'box') {
 function gstGo() {
   const host = GX.host; if (!host || !GX.ok) return;
   const follow = () => { if (GX.host !== host || !GX.box) return; const r = host.getBoundingClientRect(), key = [r.left, r.top, r.width, r.height].map(v => v.toFixed(1)).join(':');
-    if (key !== GX.key) { GX.key = key; GX.box.style.clipPath = `inset(${r.top.toFixed(1)}px ${(GX.box.clientWidth - r.right).toFixed(1)}px ${(GX.box.clientHeight - r.bottom).toFixed(1)}px ${r.left.toFixed(1)}px)`; gxSay('slot:' + key); }
+    const ft = SH.foot && SH.foot.isConnected ? SH.foot.getBoundingClientRect().top : 1e5, cb = Math.min(r.bottom, ft), ck = key + ':' + cb.toFixed(1);   // липкие кнопки внизу шторки — поверх подарка
+    if (ck !== GX.ck) { GX.ck = ck; GX.box.style.clipPath = `inset(${r.top.toFixed(1)}px ${(GX.box.clientWidth - r.right).toFixed(1)}px ${Math.max(0, GX.box.clientHeight - cb).toFixed(1)}px ${r.left.toFixed(1)}px)`; }
+    if (key !== GX.key) { GX.key = key; gxSay('slot:' + key); }
     GX.raf = requestAnimationFrame(follow); };
   cancelAnimationFrame(GX.raf); gxPhone(false); follow(); gxMode(GX.hmode, { vip: 0, play: 1 }); GX.box.className = 'gx slot on'; host.classList.add('on', 'pre');
   if (GX.hmode === 'card') gqPaint(true);
@@ -1092,7 +1107,7 @@ const GS = { o: null, on: false, packed: false, shown: false, lready: false, cap
 function gsOpen(o) {
   gsClose();
   // рамку у окна подарка забираем как есть: подарок остаётся на экране и с того же места уходит в упаковку
-  clearInterval(GX.iv); cancelAnimationFrame(GX.raf); GX.iv = GX.raf = 0; if (GX.host) GX.host.classList.remove('on', 'pre'); GX.host = null; GX.key = '';
+  clearInterval(GX.iv); cancelAnimationFrame(GX.raf); GX.iv = GX.raf = 0; if (GX.host) GX.host.classList.remove('on', 'pre'); GX.host = null; GX.key = GX.ck = '';
   if (SH.open) sheetClose();
   let el = $('#gsend'), bk = $('#gsbk'); if (!el) { el = document.createElement('div'); el.id = 'gsend'; document.body.appendChild(el); }
   if (!bk) { bk = document.createElement('div'); bk.id = 'gsbk'; document.body.appendChild(bk); }
@@ -1357,10 +1372,28 @@ function splitSheet(got) {
 /* ---------- устройство: его ключ без лишних вопросов ---------- */
 S.keys = {};
 async function getKey(id) { if (!S.keys[id]) S.keys[id] = await api('/api/key?device=' + id); return S.keys[id]; }
+/* iPhone: у AmneziaVPN нет ссылки для открытия (ни URL-схемы, ни Universal Link — только файлы .vpn/.conf/.backup), а Telegram
+   по downloadFile открывает лишь «Сохранить в Файлы». Поэтому ключ отдаём файлом .vpn в меню «Поделиться» прямо по нажатию:
+   человек выбирает AmneziaVPN, тот показывает «Новое соединение» → «Подключиться». Меню открывается только сразу по нажатию
+   (без ожидания сети) — файл готовим заранее. Нет меню с файлом — наша страница ключа в браузере, там та же одна кнопка.
+   .backup (сервер + сайты) сюда не годится: AmneziaVPN спрашивает «Все текущие настройки будут сброшены» и заменяет серверы. */
+const IOS_KEYSHARE = PLATFORM === 'ios' && !APP;
+const KF = {};
+const canShareFile = () => { try { return !!(window.File && navigator.canShare && navigator.canShare({ files: [new File(['vpn://'], 'k.vpn', { type: 'text/plain' })] })); } catch (e) { return false; } };
+function keyFilePrep(id) { return KF[id] ? Promise.resolve(KF[id]) : getKey(id).then(k => (KF[id] = new File([k.link], amKeyName(), { type: 'text/plain' }))); }
+async function keyShare(id) {   // 'shared' — выбрали приложение; 'page' — открыли нашу страницу ключа; '' — передумали
+  const f = KF[id];
+  if (f && canShareFile()) {
+    try { await navigator.share({ files: [f] }); return 'shared'; } catch (e) { if (e && e.name === 'AbortError') return ''; }
+  }
+  const k = await getKey(id);
+  if (!k.open) throw new Error('Не получилось — возьмите файл ключа');
+  PF.openLink(k.open); return 'page';
+}
 function keyTiles(d, here) {
   const t = (act, icon, label, extra = '') => `<button class="act" data-act="${act}" data-dev="${d.id}" ${extra}>${ic(icon)}<span>${label}</span></button>`;
   const main = !here || APP ? '' : PLATFORM === 'android' ? `<button class="act main" data-act="k-open" data-dev="${d.id}">${ic('bolt', 's')}<span>Открыть в AmneziaVPN</span></button>`
-    : PLATFORM === 'ios' ? `<button class="act main" data-act="k-file" data-fmt="all" data-dev="${d.id}">${ic('download', 's')}<span>Скачать файл настройки</span></button>`
+    : PLATFORM === 'ios' ? (keyFilePrep(d.id).catch(() => {}), `<button class="act main" data-act="k-share" data-dev="${d.id}">${ic('bolt', 's')}<span>Добавить в AmneziaVPN</span></button>`)
     : `<button class="act main" data-act="k-copy" data-dev="${d.id}">${ic('copy', 's')}<span>Скопировать ключ</span></button>`;
   return `<div class="acts4">${main}${here && PLATFORM === 'desktop' ? '' : t('k-copy', 'copy', 'Скопировать')}${t('k-qr', 'qr', 'QR-код')}${t('k-file', 'download', 'Файл ключа', 'data-fmt="file"')}${t('k-chat', 'send', 'Прислать в чат')}</div>`;
 }
@@ -1821,7 +1854,7 @@ const AM = {
     <div class="am-pk-r dim">${amI('image')}<span class="t">IMG_2041.jpg<small>2,1 МБ · вчера</small></span></div>
     <div class="am-pk-r dim">${amI('sfile')}<span class="t">Договор.pdf<small>180 КБ · вчера</small></span></div></div>`,
   // iPhone: «Поделиться» → AmneziaVPN
-  share: () => `<div class="am-ios"><div class="am-ios-f">${amI('sfile')}<b>${esc(amSrv())}.backup</b></div>
+  share: ext => `<div class="am-ios"><div class="am-ios-f">${amI('sfile')}<b>${esc(amSrv())}.${ext === 'vpn' ? 'vpn' : 'backup'}</b></div>
     <div class="am-ios-sh"><div class="am-ios-apps"><span class="ap"><i></i>AirDrop</span><span class="ap" data-k="amz"><img src="amnezia.png?v=1" alt="">AmneziaVPN</span><span class="ap"><i></i>Заметки</span><span class="ap"><i></i>Почта</span></div>
       <div class="am-ios-a">Скопировать</div><div class="am-ios-a">Сохранить в «Файлы»</div></div></div>`,
 };
@@ -1871,6 +1904,7 @@ const AM_OLD = { connect: 'am-key', split: 'am-split' };
 // устройство, чей ключ показываем: из мастера подключения, это устройство или первое
 const amDev = () => F.dev || +LS.get('myDev') || (S.me.sub && S.me.sub.devices && S.me.sub.devices[0] ? S.me.sub.devices[0].id : 0);
 const ACT_COPY = ['Скопировать ваш ключ', 'copy', async () => { const k = await getKey(G.dev); await copy(k.link); LS.set('myDev', G.dev); if ($('#flow.open') && F.step === 'key') flowTried(); }];
+const ACT_SHARE = ['Добавить в AmneziaVPN', 'bolt', async () => { const r = await keyShare(G.dev); if (!r) return; LS.set('myDev', G.dev); if ($('#flow.open') && F.step === 'key') flowTried(); }];
 const ACT_SPLIT = ['Скачать список', 'download', async () => { await splitGet(); LS.set('splitAt', Date.now()); S.me.split.seen = true; if ($('#flow.open')) F.split = true; }];
 const ACT_FILE = ['Скачать файл ключа', 'download', async () => { const body = { fmt: 'file', device: G.dev };
   if (canDl()) { const d = await api('/api/key/link', { body }); dlFile(d.url, d.name); toast('Файл скачивается', 'download'); }
@@ -1918,6 +1952,9 @@ const AMS = {
   ask: { title: 'AmneziaVPN уже установлена?', choice: [['Да, установлена', 'yes'], ['Нет', 'no']], ops: [['s', AM.launcher], ['w', 600], ['cam', '[data-k=amz]', 1.9], ['w', 2800], ['cam', null], ['w', 1500]] },
   install: { title: 'Установите AmneziaVPN', act: ACT_INST, ops: [['s', PLATFORM === 'desktop' ? AM.setup : AM.store], ['w', 800], ['t', '[data-k=inst]'], ['do', amInstall], ['w', 2600]] },
   copy: { title: 'Скопируйте ключ', act: ACT_COPY, more: 1, ops: [['s', AM.tg], ['w', 800], ['t', '[data-k=copy]'], ['do', amCopied], ['w', 1700]] },
+  // iPhone: одна кнопка — меню «Поделиться» с файлом ключа → AmneziaVPN сразу показывает «Новое соединение»
+  share: { title: 'Нажмите «Добавить в AmneziaVPN» и выберите AmneziaVPN', act: ACT_SHARE, ops: [['s', () => AM.share('vpn')], ['w', 900], ['cam', '[data-k=amz]', 1.8], ['w', 900],
+    ['t', '[data-k=amz]'], ['do', amLaunch], ['cam', null], ['w', 1250], ['s', AM.neu, 'fade'], ['w', 1500]] },
   openFresh: { title: 'Откройте AmneziaVPN', ops: [['s', AM.launcher], ['w', 700], ['cam', '[data-k=amz]', 2.3], ['w', 1300], ['t', '[data-k=amz]'], ['do', amLaunch], ['cam', null], ['w', 1250], ['s', AM.start, 'fade'], ['w', 1500]] },
   openSrv: { title: 'Откройте AmneziaVPN', ops: [['s', AM.launcher], ['w', 700], ['cam', '[data-k=amz]', 2.3], ['w', 1300], ['t', '[data-k=amz]'], ['do', amLaunch], ['cam', null], ['w', 1250], ['s', () => AM.home('off', { name: AM_MINE }), 'fade'], ['w', 1500]] },
   // «Приступим» (или «+») и сразу «Вставить» → «Продолжить» — по логике это один шаг
@@ -1930,6 +1967,7 @@ const AMS = {
    'yes-srv' — серверы уже были: главный экран и «+»; 'no' — сначала установить. Про AmneziaVPN спрашиваем всегда. */
 function amKeySteps(p) {
   const tail = [AMS.connect, AMS.check];
+  if (IOS_KEYSHARE) return p === 'no' ? [AMS.ask, AMS.install, AMS.share, ...tail] : [AMS.ask, AMS.share, ...tail];   // есть ли серверы — не важно
   if (p === 'no') return [AMS.ask, AMS.install, AMS.copy, AMS.openFresh, AMS.startPaste, ...tail];
   if (p === 'yes-srv') return [AMS.ask, AMS.copy, AMS.openSrv, AMS.plusPaste, ...tail];
   return [AMS.ask, AMS.copy, AMS.openFresh, AMS.startPaste, ...tail];
@@ -1949,6 +1987,7 @@ const AM_VID_V = '20261130c';
 const VID_IC = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="16" height="12" rx="3"/><path d="m9.5 9 4.5 2.5-4.5 2.5z"/></svg><span class="g-vb">${ic('download', 'xs')}</span>`;
 const AM_VIDS = { 'am-key': () => ['video-am-key-' + (PLATFORM === 'ios' ? 'ios' : 'android') + '.mp4', 'Как подключиться.mp4'],
   'am-split': () => ['video-am-split.mp4', 'Раздельное туннелирование.mp4'], 'am-file': () => ['video-am-file.mp4', 'Файл ключа.mp4'] };
+if (IOS_KEYSHARE) delete AM_VIDS['am-key'];   // ролик iPhone показывает копирование ключа; для пути через «Поделиться» ещё не записан
 const amFsPad = () => G.kmax ? 300 : 100;   // место под подпись внизу на весь экран (при записи — крупнее)
 const amSleep = ms => new Promise(r => setTimeout(r, amT(ms)));
 /* Проиграть сценарий по кругу. Свернули Telegram — ролик ждёт; закрыли шаг (элемент убран) — останавливается. */
@@ -2016,6 +2055,7 @@ async function guideOpen(slug, preview, draft, o = {}) { /* draft: {steps, i} �
     if (mg && mg.dyn) { const sv = amSaved(slug); G.kp = o.path || (sv && sv.p) || 'ask'; d = { title: mg.title, steps: amKeySteps(G.kp) }; }
     Object.assign(G, { steps: d.steps, i: draft ? draft.i : mg ? Math.min(o.start != null ? o.start : amResume(slug), d.steps.length - 1) : 0, slug, preview: !!preview, title: d.title, done: {}, dev: o.dev || (S.me.sub ? amDev() : 0) });
     for (let k = 0; k < G.i; k++) G.done[k] = 1;   // начали дальше первого шага — значит, его уже сделали
+    if (slug === 'am-key' && IOS_KEYSHARE && G.dev) keyFilePrep(G.dev).catch(() => {});   // файл ключа — заранее, к кнопке «Добавить в AmneziaVPN»
     const g = $('#guide'); g.classList.add('open'); g.innerHTML = `<div class="gglow"></div><div class="gside l"></div><div class="gside r"></div>
       <div class="top"><button class="round" data-act="g-prev" aria-label="Назад">${ic('back')}</button><div class="dashes"></div>${AM_VIDS[slug] && !G.once ? `<button class="round g-vid" data-act="g-video" aria-label="Скачать видеоинструкцию">${VID_IC}</button>` : '<i class="g-sp"></i>'}</div>
       <div class="body"><div class="shot"></div><div class="txt"></div></div><div class="foot"><button class="pill" data-act="g-next"></button></div>`;
@@ -2225,6 +2265,7 @@ function pgHub(el) {
       ${row('gift', 'Подарок другу', S.me.gift && S.me.gift.on ? `неделя другу · +${S.me.gift.first} дней за оплату` : 'выключено', '', 'a-gift')}
       ${row(['gift', GP() && GP().season ? 'acc' : ''], 'Подарочный срок', GP() && GP().season ? 'новогодний режим' : '1, 3, 12 месяцев другому', '', 'a-giftpay')}
       ${row('android', 'Приложение для Android', '', '', 'a-apk')}
+      ${row('windows', 'Приложение для Windows', '', '', 'a-win')}
       ${row('globe', 'Название и страна', `${esc(sv.name)} · ${esc(countryName(sv))}`, '', 'set-basics')}</div>
     <div class="cap">Сервер</div><div class="group">
       ${row(['clock', sp && sp.days_left <= 7 ? 'warn' : ''], 'Оплачен до', '', sp ? dLong(sp.until) : 'не указано', 'srv-paid')}
@@ -2279,6 +2320,37 @@ async function apkMeSheet() {
   sheet(`${apTitle}<div class="ap-card">${apLock()}${d.url ? apBadge('apk-me-dl') : ''}${apMeta(d)}</div>
     <div class="apk-cd"><span>Код входа</span><b class="num">${code.slice(0, 3)} ${code.slice(3)}</b><button class="ict-b" data-act="copy" data-text="${code}" aria-label="Скопировать код">${ic('copy')}</button></div>
     <p class="ap-way">В приложении: «У меня есть ключ» → «Код входа»</p>`);
+}
+/* Наше приложение для Windows (LayerTeam.exe, выпускает сессия layer-windows): та же учётная запись — вход тем же кодом.
+   Ссылка постоянная (GitHub Pages), версия и размер — из win/latest.json (размер из заголовка не годится: Pages отдаёт файл
+   сжатым, и браузер видит сжатый размер). Скачивает браузер: Telegram по downloadFile только сохраняет файл, а .exe удобнее
+   сразу запустить из загрузок браузера. */
+const WIN_EXE = 'https://ksinox.github.io/layer/win/LayerTeam.exe';
+const ON_WIN = /Windows NT/i.test(navigator.userAgent || '');
+const WINL = '<svg class="andr" viewBox="0 0 24 24" aria-hidden="true"><path fill="#00A4EF" d="M3 5.300 10.400 4.200v7.100H3zm8.600-1.300L21 2.600v8.700h-9.400zM3 12.700h7.400v7.100L3 18.700zm8.600 0H21v8.700l-9.400-1.400z"/></svg>';
+const winTitle = `<h2 class="ap-t">${WINL}Приложение для Windows</h2>`;
+async function winInfo() {
+  if (S.winInfo) return S.winInfo;
+  const w = {};
+  try { const r = await fetch(WIN_EXE.replace(/LayerTeam\.exe$/, 'latest.json'), { cache: 'no-store' }); const j = await r.json(); w.ver = j.ver || ''; w.size = +j.size || 0; } catch (e) { /* без версии */ }
+  return (S.winInfo = w);
+}
+async function winMeSheet() {
+  sheet(`${winTitle}<div class="skel" style="height:150px"></div><div class="skel" style="height:70px"></div>`);
+  let d, w; try { [d, w] = await Promise.all([api('/api/app/code', { method: 'POST' }), winInfo()]); } catch (e) { return fail(e); }
+  if (!SH.open) return;
+  S.winMe = d;
+  const code = String(d.code || '');
+  sheet(`${winTitle}<div class="ap-card">${apLock()}${apBadge('win-me-dl')}${apMeta(w)}</div>
+    <div class="apk-cd"><span>Код входа</span><b class="num">${code.slice(0, 3)} ${code.slice(3)}</b><button class="ict-b" data-act="copy" data-text="${code}" aria-label="Скопировать код">${ic('copy')}</button></div>
+    <p class="ap-way">В приложении: «У меня есть ключ» → «Код входа»</p>`);
+}
+async function winSheet() {   // админу: ссылку — человеку
+  sheet(`${winTitle}<div class="skel" style="height:54px"></div><div class="skel" style="height:60px"></div>`);
+  const w = await winInfo(); if (!SH.open) return;
+  sheet(`${winTitle}<div class="ap-card">${apLock()}${apMeta(w)}</div>
+    <div class="cap">Ссылка</div>
+    <div class="reqs"><div class="cpf"><span class="cpf-t"><small>Скачать для Windows</small><b class="apk-u">${esc(WIN_EXE.replace(/^https?:\/\//, ''))}</b></span>${cpBtn(WIN_EXE, 'ссылку')}</div></div>`);
 }
 /* APK для Android: отправить в Telegram (окно выбора чата) или ссылкой — для Max и других, где .apk файлом не отправить; QR — человеку рядом */
 async function apkSheet() {
@@ -2966,6 +3038,11 @@ const A = {
   'a-funnel': () => { haptic(); funnelSheet(); },
   'a-apk': () => apkSheet(),
   'apk-me': () => apkMeSheet(),
+  'a-win': () => winSheet(),
+  'win-me': () => winMeSheet(),
+  'win-me-dl': () => { const d = S.winMe;
+    try { navigator.clipboard.writeText(String((d && d.code) || '')).catch(() => {}); } catch (e) { /* без буфера — введёт сам */ }
+    PF.openLink(WIN_EXE); haptic('ok'); toast('Код входа скопирован', 'check'); },
   'apk-me-dl': () => { const d = S.apkMe; if (!d || !d.url) return;   // код — сразу в буфер: в приложении он подставится сам
     try { navigator.clipboard.writeText(String(d.code || '')).catch(() => {}); } catch (e) { /* без буфера — введёт сам */ }
     if (PF.canDl()) PF.download(d.url, 'LAYER-TEAM.apk'); else PF.openLink(d.url);
@@ -3253,6 +3330,7 @@ Object.assign(A, {
     <div class="cta-wrap"><button class="pill danger" data-act="dev-del-go">Удалить</button></div>`),
   'dev-del-go': el => busy(el, async () => { const d = await api('/api/devices', { body: { op: 'delete', id: S.dev.id } }); if (myDev() === S.dev.id) LS.set('myDev', ''); sheetClose(); haptic('ok'); toast('Устройство удалено', 'check'); afterDev(d.sub); }),
   'k-open': keyAct(async (el, id) => { const k = await getKey(id); if (!k.open) throw new Error('Не получилось — возьмите файл ключа'); LS.set('myDev', id); haptic(); PF.openLink(k.open); }),
+  'k-share': keyAct(async (el, id) => { if (await keyShare(id)) { LS.set('myDev', id); haptic('ok'); } }),
   'k-copy': keyAct(async (el, id) => { const k = await getKey(id); await copy(k.link);
     if (el.dataset.flow) { LS.set('myDev', id); amRemember('am-key', 1); setTimeout(() => guideOpen('am-key'), 450); } }),
   'k-qr': keyAct(async (el, id) => { const k = await getKey(id); $('#zoom img').src = k.qr; $('#zoom').classList.add('open'); }),
@@ -3315,7 +3393,7 @@ document.addEventListener('touchend', e => {
    улетает на своё место: в шапку главного экрана или на стартовый экран APK (introFinale).
    Сцена — функция от времени на transform/opacity (без WebGL: работает везде и держит 60 к/с); REDUCED — статичный кадр группы.
    Значки — Simple Icons (CC0), пути вшиты; у кого значка там нет (Ozon, Wildberries, Яндекс) — плитка в цвет бренда с названием.
-   Последняя группа — российские приложения «не выключая VPN» — только там, где это правда: в APK (SPLIT_IN). */
+   Последняя группа — российские приложения «не выключая VPN» — только там, где это правда: в APK и LayerTeam.exe (SPLIT_IN). */
 const INTRO_KEY = 'intro1';
 const IW = { w: null, host: null };   // 3D-сцена значков: интро и фон стартового экрана (iconWorld)
 const IN = { i: -1, raf: 0, last: 0, paused: false, st: 0, slides: [], w: null };
@@ -3349,7 +3427,7 @@ const BR = {   // d — путь значка в поле 24×24 (Simple Icons, 
   wildberries: { gr: ['#5a1e9c', '#a429c8', '#ed3cca'], bg: 'linear-gradient(135deg, #ed3cca, #a429c8 55%, #5a1e9c)', fg: '#fff', hit: '#cb11ab', tx: 'WB' },
   yandex: { bg: '#fc3f1d', fg: '#fff', hit: '#fc3f1d', tx: 'Я', cls: 'big' },
   bank: { bg: '#17171c', fg: '#b8f33c', hit: '#b8f33c', ic: 'wallet' } };
-const SPLIT_IN = APP && !WIN;   // только APK: российские приложения идут мимо VPN сами. Вернуть для WIN, когда LayerTeam.exe начнёт применять общий список (этап 2 Windows-клиента)
+const SPLIT_IN = APP;   // APK и LayerTeam.exe: российские приложения и сайты идут мимо VPN сами (общий список; Windows — с этапа 2, проверено 2026-12-04)
 function introSlides() {   // группа = тезис: *слово* — лаймом и вместе с последним ударом, | — новая строка
   const s = [
     { dur: 3.2, cap: 'Instagram и YouTube | *влёт*', ids: ['instagram', 'youtube', 'tiktok', 'facebook', 'x'] },
@@ -4235,11 +4313,11 @@ function pvBar() { /* полоса превью сверху: чья роль, �
     if (APP && !QS.get('open')) { const t = ntNative('takeOpen'); if (t) RQ = new URLSearchParams(t); }
     const open = RQ.get('open'), adm = isAdm();
     go(adm ? 'today' : 'home', true);
-    const INTRO_LIVE = true;   // интро утверждено 30.11: показываем один раз при первом открытии и в рабочей версии
+    const INTRO_LIVE = false;   // интро-ролик (значки по тезисам: «Звонки снова проходят»…) убран — решение владельца 04.12
     // интро — один раз: новому (ещё без ключа) — сразу, чем мы отличаемся; у кого ключ уже есть — после того, как VPN заработал,
     // а не между подарком и первым включением
     const inSt = adm ? '' : cState();
-    if ((PREVIEW || INTRO_LIVE) && !adm && !open && !LS.get(INTRO_KEY) && (inSt === 'new' || inSt === 'ok') && !appStartOn()) introOpen();
+    if (INTRO_LIVE && !adm && !open && !LS.get(INTRO_KEY) && (inSt === 'new' || inSt === 'ok') && !appStartOn()) introOpen();
     if (open === 'connect' && !adm && cState() === 'fresh') flowStart();
     else if (open === 'split' && !adm && S.me.split.has_file) splitSheet();
     else if (open === 'support') push(pgSupport);
