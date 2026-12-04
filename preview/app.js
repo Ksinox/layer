@@ -661,8 +661,15 @@ function shEnd() {
   p.addEventListener('touchend', shEnd, { passive: true });
   p.addEventListener('touchcancel', shEnd, { passive: true });
   p.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.button === 0) shStart(e.clientX, e.clientY, e.target, true); });
-  addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && SH.drag && SH.drag.mouse && shMove(e.clientX, e.clientY)) e.preventDefault(); });
+  addEventListener('pointermove', e => {
+    const d = SH.drag; if (e.pointerType !== 'mouse' || !d || !d.mouse) return;
+    if (!(e.buttons & 1)) return void shEnd();   // кнопку отпустили там, где мы этого не видели (над рамкой подарка, за окном)
+    if (!shMove(e.clientX, e.clientY)) return;
+    e.preventDefault();
+    if (!d.cap) { d.cap = 1; try { p.setPointerCapture(e.pointerId); } catch (er) { /* нет */ } }   // захват — только когда тянем: клики по кнопкам шторки не ломаются
+  });
   addEventListener('pointerup', e => { if (e.pointerType === 'mouse' && SH.drag && SH.drag.mouse) shEnd(); });
+  p.addEventListener('lostpointercapture', e => { if (e.pointerType === 'mouse' && SH.drag && SH.drag.mouse) shEnd(); });
   // отпустили после перетаскивания над кнопкой — это не нажатие
   document.addEventListener('click', e => { if (performance.now() - SH.moved < 350 && e.target.closest('#sheet')) { e.preventDefault(); e.stopPropagation(); } }, true);
   // колёсико мыши: если содержимое не влезло, сначала шторка поднимается до следующей высоты, потом прокрутка

@@ -1774,6 +1774,7 @@ button.nt:active { background: var(--surface-2); }
 .gx { position: fixed; inset: 0; z-index: 41; opacity: 0; pointer-events: none; }
 .gx.on { opacity: 1; }
 .gx.slot.on { pointer-events: auto; }
+body:has(#sheet.dragging) .gx.slot.on { pointer-events: none; }   /* пока тянут шторку, подарок мышь не перехватывает (иначе отпускание уходит в рамку) */
 .gx.stage { z-index: 54; transition: opacity .45s var(--ease), transform .5s var(--ease); }
 .gx.stage.out { opacity: 0; transform: translateY(-10%) scale(.7); }
 .gx-cam, .gx-fr { position: absolute; inset: 0; }
