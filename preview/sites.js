@@ -58,7 +58,15 @@ img.cn-av { object-fit: cover; background: none; }
 .cn-off-ic svg { width: 28px; height: 28px; }
 .cn-off .pill { min-width: 180px; }
 .cn-empty { text-align: center; opacity: .55; padding: 40px 0; }
-.cn-empty svg { width: 34px; height: 34px; margin-bottom: 10px; }`;
+.cn-empty svg { width: 34px; height: 34px; margin-bottom: 10px; }
+.st-apv { display: grid; place-items: center; width: 24px; height: 24px; flex: none; }
+.st-spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(184,243,60,.22); border-top-color: var(--accent); animation: st-spin .8s linear infinite; }
+.st-apv.ok { color: var(--accent); border-radius: 50%; background: rgba(184,243,60,.12); animation: st-pop .45s cubic-bezier(.2,.9,.3,1.35) both, st-glow 1.6s ease-in-out infinite; }
+.st-apv.bad { color: var(--warn); animation: st-pop .35s ease-out both; }
+.st-ap { transition: color .3s; }
+.st-ap.ok { color: var(--accent); }
+.st-ap.bad { color: var(--warn); }
+@keyframes st-pop { from { transform: scale(.4); opacity: 0; } }`;
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 
   const SITES = { d: null, conns: null, filter: 'all', timer: 0 };
@@ -67,6 +75,68 @@ img.cn-av { object-fit: cover; background: none; }
   const changed = () => { nat('sitesChanged'); };   // устройство заберёт новый итоговый список сразу
   const kindIc = e => e.kind === 'subnet' ? 'layers' : e.kind === 'ip' ? 'server' : 'globe';
   const plural = (n, a, b, c) => { const m = n % 10, h = n % 100; return n + ' ' + (m === 1 && h !== 11 ? a : m >= 2 && m <= 4 && (h < 12 || h > 14) ? b : c); };
+
+  /* Применение на устройстве: после sitesChanged служба Windows / APK отвечают PF._sites('{"items":N,"routes":N,"ok":true}').
+     У добавленных строк (у админа — у строки «Общий список»): кружок «Применяю…» → галочка «работает без VPN» на 3 с,
+     нет ответа 25 с или ok:false — значок предупреждения. Старые сборки не отвечают: пока устройство ни разу не ответило
+     (флаг stAck), по тайм-ауту молча возвращаем обычную строку, а не пугаем предупреждением. */
+  const APPLY = { hosts: new Set(), shared: 0, st: '', t: 0 };
+  const hasApply = () => typeof NATIVE !== 'undefined' && NATIVE && typeof NATIVE.sitesChanged === 'function';
+  const ackSeen = () => { try { return localStorage.getItem('stAck') === '1'; } catch (e) { return false; } };
+  const APPLY_TX = { ok: 'работает без VPN', bad: 'не применилось — проверьте связь' };
+  function applyStart(hosts, shared) {
+    clearTimeout(APPLY.t);
+    applyClear();
+    Object.assign(APPLY, { hosts: new Set(hosts), shared, st: 'wait' });
+    APPLY.t = setTimeout(() => applyEnd(false, true), 25000);
+  }
+  function applyEnd(ok, timeout) {
+    if (APPLY.st !== 'wait') return;
+    clearTimeout(APPLY.t);
+    if (!ok && timeout && !ackSeen()) { applyClear(); return; }
+    APPLY.st = ok ? 'ok' : 'bad';
+    haptic(ok ? 'ok' : 'err');
+    applyPaint();
+    if (ok) APPLY.t = setTimeout(applyClear, 3000);
+  }
+  function applyClear() {
+    if (!APPLY.st) return;
+    APPLY.st = '';
+    applyPaint();
+    APPLY.hosts = new Set(); APPLY.shared = 0;
+  }
+  PF._sites = s => {
+    let j; try { j = JSON.parse(s || '{}'); } catch (e) { j = {}; }
+    try { localStorage.setItem('stAck', '1'); } catch (e) { /* нет */ }
+    applyEnd(!!j.ok, false);
+  };
+  const aOf = h => APPLY.st && APPLY.hosts.has(h) ? APPLY.st : '';
+  const apSmall = (a, wait) => `<small class="st-ap ${a}">${esc(a === 'wait' ? wait : APPLY_TX[a])}</small>`;
+  const apVal = a => a === 'wait' ? '<span class="val st-apv"><i class="st-spin"></i></span>'
+    : `<span class="val st-apv ${a}">${ic(a === 'ok' ? 'check' : 'alert', 's')}</span>`;
+  const subOf = e => e.kind === 'subnet' ? 'подсеть' : e.ips && e.ips.length ? e.ips.slice(0, 2).join(', ') + (e.ips.length > 2 ? ` +${e.ips.length - 2}` : '') : '';
+  const mineRow = (e, i, anim) => {
+    const a = aOf(e.host), sub = subOf(e);
+    return `<button class="row st-row${anim ? ' st-in' : ''}" style="${anim ? `animation-delay:${Math.min(i, 12) * 28}ms` : ''}" data-act="st-item" data-h="${esc(e.host)}">
+      <span class="ic acc">${ic(kindIc(e))}</span><span class="tx"><b>${esc(e.host)}</b>${a ? apSmall(a, 'Применяю…') : sub ? `<small>${esc(sub)}</small>` : ''}</span>
+      ${a ? apVal(a) : e.src === 'file' ? `<span class="val st-ic-sub">${ic('file', 's')}</span>` : e.src === 'conn' ? `<span class="val st-ic-sub">${ic('bolt', 's')}</span>` : ''}</button>`;
+  };
+  const oursRow = d => {
+    const a = APPLY.st && APPLY.shared ? APPLY.st : '';
+    const n = d ? d.ours.count - d.off.length : 0;
+    return `<button class="row" data-act="st-ours"><span class="ic">${ic('layers')}</span><span class="tx"><b>LAYER TEAM</b>${a ? apSmall(a, 'В общий список: ' + APPLY.shared)
+      : d && d.off.length ? `<small>${plural(d.off.length, 'сайт', 'сайта', 'сайтов')} вы вернули в VPN</small>` : ''}</span>
+      ${a ? apVal(a) : ''}${d ? `<span class="val num">${n}</span>` : ''}<span class="chev">${ic('chev', 's')}</span></button>`;
+  };
+  function applyPaint() {   // на месте, без перерисовки экрана (строки не мигают)
+    const pg = document.querySelector('.st-pg'); if (!pg || !SITES.d) return;
+    (SITES.d.mine || []).forEach(e => {
+      if (!APPLY.hosts.has(e.host)) return;
+      const b = [...pg.querySelectorAll('[data-act="st-item"]')].find(x => x.dataset.h === e.host);
+      if (b) b.outerHTML = mineRow(e, 0, false);
+    });
+    const o = pg.querySelector('[data-act="st-ours"]'); if (o) o.outerHTML = oursRow(SITES.d);
+  }
 
   /* строка на главном (вызывает app.js из extrasBlock) */
   window.sitesRow = function (stt) {
@@ -97,20 +167,14 @@ img.cn-av { object-fit: cover; background: none; }
   function pgSites(el) {
     const d = SITES.d;
     const mine = d ? d.mine : null;
-    const sub = e => e.kind === 'subnet' ? 'подсеть' : e.ips && e.ips.length ? e.ips.slice(0, 2).join(', ') + (e.ips.length > 2 ? ` +${e.ips.length - 2}` : '') : '';
-    const r = (e, i) => `<button class="row st-row st-in" style="animation-delay:${Math.min(i, 12) * 28}ms" data-act="st-item" data-h="${esc(e.host)}">
-      <span class="ic acc">${ic(kindIc(e))}</span><span class="tx"><b>${esc(e.host)}</b>${sub(e) ? `<small>${esc(sub(e))}</small>` : ''}</span>
-      ${e.src === 'file' ? `<span class="val st-ic-sub">${ic('file', 's')}</span>` : e.src === 'conn' ? `<span class="val st-ic-sub">${ic('bolt', 's')}</span>` : ''}</button>`;
-    const nOurs = d ? d.ours.count - d.off.length : 0;
+    const r = (e, i) => mineRow(e, i, true);
     el.classList.add('st-pg');
     el.innerHTML = `<h1 class="large">Сайты без VPN</h1>
       <div class="st-add"><input class="field" id="st-q" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Сайт или адрес">
         <button class="round add" data-act="st-find" aria-label="Найти адреса">${ic('plus')}</button></div>
       ${hasConns() ? `<div class="st-conn">${cnCard()}</div>` : ''}
       ${mine === null ? '<div class="skel"></div><div class="skel"></div>' : mine.length ? `<div class="cap">Мои сайты · ${mine.length}</div><div class="group">${mine.map(r).join('')}</div>` : ''}
-      <div class="cap">Общий список</div><div class="group">
-        <button class="row" data-act="st-ours"><span class="ic">${ic('layers')}</span><span class="tx"><b>LAYER TEAM</b>${d && d.off.length ? `<small>${plural(d.off.length, 'сайт', 'сайта', 'сайтов')} вы вернули в VPN</small>` : ''}</span>
-        ${d ? `<span class="val num">${nOurs}</span>` : ''}<span class="chev">${ic('chev', 's')}</span></button></div>
+      <div class="cap">Общий список</div><div class="group">${oursRow(d)}</div>
       <input type="file" id="st-file" accept=".json,.txt,application/json,text/plain" hidden>`;
     // файлы — значками в шапке (загрузить свой / скачать для AmneziaVPN), без длинных строк
     const nav = el.closest('.screen') && el.closest('.screen').querySelector('.nav > span');
@@ -248,7 +312,8 @@ img.cn-av { object-fit: cover; background: none; }
       b.disabled = true;
       try {
         const r = await api('/api/sites/add', { body: { entries: list.map(e => ({ host: e.host, ips: e.ips, note: e.note })), src: SITES.cand.src } });
-        sheetClose(); haptic('ok'); toast(r.added ? 'Мимо VPN: ' + plural(r.added, 'запись', 'записи', 'записей') : 'Уже в списке', 'check');
+        sheetClose(); haptic('ok'); toast(r.added ? r.shared ? 'Общий список: +' + r.added : 'Мимо VPN: ' + plural(r.added, 'запись', 'записи', 'записей') : 'Уже в списке', 'check');
+        if (r.added && hasApply()) applyStart(r.shared ? [] : list.map(e => e.host), r.shared ? r.added : 0);   // до changed(): ответ устройства может прийти сразу
         changed(); const q = $('#st-q'); if (q) q.value = '';
         await load(); repaint();
       } catch (e) { b.disabled = false; fail(e); }
