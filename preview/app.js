@@ -4313,11 +4313,11 @@ function pvBar() { /* полоса превью сверху: чья роль, �
     if (APP && !QS.get('open')) { const t = ntNative('takeOpen'); if (t) RQ = new URLSearchParams(t); }
     const open = RQ.get('open'), adm = isAdm();
     go(adm ? 'today' : 'home', true);
-    const INTRO_LIVE = false;   // интро убрано (решение владельца 04.12): стартовый экран — телефон с нашим интерфейсом
+    const INTRO_LIVE = true;   // интро утверждено 30.11: показываем один раз при первом открытии и в рабочей версии
     // интро — один раз: новому (ещё без ключа) — сразу, чем мы отличаемся; у кого ключ уже есть — после того, как VPN заработал,
     // а не между подарком и первым включением
     const inSt = adm ? '' : cState();
-    if (INTRO_LIVE && !adm && !open && !LS.get(INTRO_KEY) && (inSt === 'new' || inSt === 'ok') && !appStartOn()) introOpen();
+    if ((PREVIEW || INTRO_LIVE) && !adm && !open && !LS.get(INTRO_KEY) && (inSt === 'new' || inSt === 'ok') && !appStartOn()) introOpen();
     if (open === 'connect' && !adm && cState() === 'fresh') flowStart();
     else if (open === 'split' && !adm && S.me.split.has_file) splitSheet();
     else if (open === 'support') push(pgSupport);
