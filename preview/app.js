@@ -1364,10 +1364,28 @@ function splitSheet(got) {
 /* ---------- устройство: его ключ без лишних вопросов ---------- */
 S.keys = {};
 async function getKey(id) { if (!S.keys[id]) S.keys[id] = await api('/api/key?device=' + id); return S.keys[id]; }
+/* iPhone: у AmneziaVPN нет ссылки для открытия (ни URL-схемы, ни Universal Link — только файлы .vpn/.conf/.backup), а Telegram
+   по downloadFile открывает лишь «Сохранить в Файлы». Поэтому ключ отдаём файлом .vpn в меню «Поделиться» прямо по нажатию:
+   человек выбирает AmneziaVPN, тот показывает «Новое соединение» → «Подключиться». Меню открывается только сразу по нажатию
+   (без ожидания сети) — файл готовим заранее. Нет меню с файлом — наша страница ключа в браузере, там та же одна кнопка.
+   .backup (сервер + сайты) сюда не годится: AmneziaVPN спрашивает «Все текущие настройки будут сброшены» и заменяет серверы. */
+const IOS_KEYSHARE = PLATFORM === 'ios' && !APP;
+const KF = {};
+const canShareFile = () => { try { return !!(window.File && navigator.canShare && navigator.canShare({ files: [new File(['vpn://'], 'k.vpn', { type: 'text/plain' })] })); } catch (e) { return false; } };
+function keyFilePrep(id) { return KF[id] ? Promise.resolve(KF[id]) : getKey(id).then(k => (KF[id] = new File([k.link], amKeyName(), { type: 'text/plain' }))); }
+async function keyShare(id) {   // 'shared' — выбрали приложение; 'page' — открыли нашу страницу ключа; '' — передумали
+  const f = KF[id];
+  if (f && canShareFile()) {
+    try { await navigator.share({ files: [f] }); return 'shared'; } catch (e) { if (e && e.name === 'AbortError') return ''; }
+  }
+  const k = await getKey(id);
+  if (!k.open) throw new Error('Не получилось — возьмите файл ключа');
+  PF.openLink(k.open); return 'page';
+}
 function keyTiles(d, here) {
   const t = (act, icon, label, extra = '') => `<button class="act" data-act="${act}" data-dev="${d.id}" ${extra}>${ic(icon)}<span>${label}</span></button>`;
   const main = !here || APP ? '' : PLATFORM === 'android' ? `<button class="act main" data-act="k-open" data-dev="${d.id}">${ic('bolt', 's')}<span>Открыть в AmneziaVPN</span></button>`
-    : PLATFORM === 'ios' ? `<button class="act main" data-act="k-file" data-fmt="all" data-dev="${d.id}">${ic('download', 's')}<span>Скачать файл настройки</span></button>`
+    : PLATFORM === 'ios' ? (keyFilePrep(d.id).catch(() => {}), `<button class="act main" data-act="k-share" data-dev="${d.id}">${ic('bolt', 's')}<span>Добавить в AmneziaVPN</span></button>`)
     : `<button class="act main" data-act="k-copy" data-dev="${d.id}">${ic('copy', 's')}<span>Скопировать ключ</span></button>`;
   return `<div class="acts4">${main}${here && PLATFORM === 'desktop' ? '' : t('k-copy', 'copy', 'Скопировать')}${t('k-qr', 'qr', 'QR-код')}${t('k-file', 'download', 'Файл ключа', 'data-fmt="file"')}${t('k-chat', 'send', 'Прислать в чат')}</div>`;
 }
@@ -1828,7 +1846,7 @@ const AM = {
     <div class="am-pk-r dim">${amI('image')}<span class="t">IMG_2041.jpg<small>2,1 МБ · вчера</small></span></div>
     <div class="am-pk-r dim">${amI('sfile')}<span class="t">Договор.pdf<small>180 КБ · вчера</small></span></div></div>`,
   // iPhone: «Поделиться» → AmneziaVPN
-  share: () => `<div class="am-ios"><div class="am-ios-f">${amI('sfile')}<b>${esc(amSrv())}.backup</b></div>
+  share: ext => `<div class="am-ios"><div class="am-ios-f">${amI('sfile')}<b>${esc(amSrv())}.${ext === 'vpn' ? 'vpn' : 'backup'}</b></div>
     <div class="am-ios-sh"><div class="am-ios-apps"><span class="ap"><i></i>AirDrop</span><span class="ap" data-k="amz"><img src="amnezia.png?v=1" alt="">AmneziaVPN</span><span class="ap"><i></i>Заметки</span><span class="ap"><i></i>Почта</span></div>
       <div class="am-ios-a">Скопировать</div><div class="am-ios-a">Сохранить в «Файлы»</div></div></div>`,
 };
@@ -1878,6 +1896,7 @@ const AM_OLD = { connect: 'am-key', split: 'am-split' };
 // устройство, чей ключ показываем: из мастера подключения, это устройство или первое
 const amDev = () => F.dev || +LS.get('myDev') || (S.me.sub && S.me.sub.devices && S.me.sub.devices[0] ? S.me.sub.devices[0].id : 0);
 const ACT_COPY = ['Скопировать ваш ключ', 'copy', async () => { const k = await getKey(G.dev); await copy(k.link); LS.set('myDev', G.dev); if ($('#flow.open') && F.step === 'key') flowTried(); }];
+const ACT_SHARE = ['Добавить в AmneziaVPN', 'bolt', async () => { const r = await keyShare(G.dev); if (!r) return; LS.set('myDev', G.dev); if ($('#flow.open') && F.step === 'key') flowTried(); }];
 const ACT_SPLIT = ['Скачать список', 'download', async () => { await splitGet(); LS.set('splitAt', Date.now()); S.me.split.seen = true; if ($('#flow.open')) F.split = true; }];
 const ACT_FILE = ['Скачать файл ключа', 'download', async () => { const body = { fmt: 'file', device: G.dev };
   if (canDl()) { const d = await api('/api/key/link', { body }); dlFile(d.url, d.name); toast('Файл скачивается', 'download'); }
@@ -1925,6 +1944,9 @@ const AMS = {
   ask: { title: 'AmneziaVPN уже установлена?', choice: [['Да, установлена', 'yes'], ['Нет', 'no']], ops: [['s', AM.launcher], ['w', 600], ['cam', '[data-k=amz]', 1.9], ['w', 2800], ['cam', null], ['w', 1500]] },
   install: { title: 'Установите AmneziaVPN', act: ACT_INST, ops: [['s', PLATFORM === 'desktop' ? AM.setup : AM.store], ['w', 800], ['t', '[data-k=inst]'], ['do', amInstall], ['w', 2600]] },
   copy: { title: 'Скопируйте ключ', act: ACT_COPY, more: 1, ops: [['s', AM.tg], ['w', 800], ['t', '[data-k=copy]'], ['do', amCopied], ['w', 1700]] },
+  // iPhone: одна кнопка — меню «Поделиться» с файлом ключа → AmneziaVPN сразу показывает «Новое соединение»
+  share: { title: 'Нажмите «Добавить в AmneziaVPN» и выберите AmneziaVPN', act: ACT_SHARE, ops: [['s', () => AM.share('vpn')], ['w', 900], ['cam', '[data-k=amz]', 1.8], ['w', 900],
+    ['t', '[data-k=amz]'], ['do', amLaunch], ['cam', null], ['w', 1250], ['s', AM.neu, 'fade'], ['w', 1500]] },
   openFresh: { title: 'Откройте AmneziaVPN', ops: [['s', AM.launcher], ['w', 700], ['cam', '[data-k=amz]', 2.3], ['w', 1300], ['t', '[data-k=amz]'], ['do', amLaunch], ['cam', null], ['w', 1250], ['s', AM.start, 'fade'], ['w', 1500]] },
   openSrv: { title: 'Откройте AmneziaVPN', ops: [['s', AM.launcher], ['w', 700], ['cam', '[data-k=amz]', 2.3], ['w', 1300], ['t', '[data-k=amz]'], ['do', amLaunch], ['cam', null], ['w', 1250], ['s', () => AM.home('off', { name: AM_MINE }), 'fade'], ['w', 1500]] },
   // «Приступим» (или «+») и сразу «Вставить» → «Продолжить» — по логике это один шаг
@@ -1937,6 +1959,7 @@ const AMS = {
    'yes-srv' — серверы уже были: главный экран и «+»; 'no' — сначала установить. Про AmneziaVPN спрашиваем всегда. */
 function amKeySteps(p) {
   const tail = [AMS.connect, AMS.check];
+  if (IOS_KEYSHARE) return p === 'no' ? [AMS.ask, AMS.install, AMS.share, ...tail] : [AMS.ask, AMS.share, ...tail];   // есть ли серверы — не важно
   if (p === 'no') return [AMS.ask, AMS.install, AMS.copy, AMS.openFresh, AMS.startPaste, ...tail];
   if (p === 'yes-srv') return [AMS.ask, AMS.copy, AMS.openSrv, AMS.plusPaste, ...tail];
   return [AMS.ask, AMS.copy, AMS.openFresh, AMS.startPaste, ...tail];
@@ -1956,6 +1979,7 @@ const AM_VID_V = '20261130c';
 const VID_IC = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="16" height="12" rx="3"/><path d="m9.5 9 4.5 2.5-4.5 2.5z"/></svg><span class="g-vb">${ic('download', 'xs')}</span>`;
 const AM_VIDS = { 'am-key': () => ['video-am-key-' + (PLATFORM === 'ios' ? 'ios' : 'android') + '.mp4', 'Как подключиться.mp4'],
   'am-split': () => ['video-am-split.mp4', 'Раздельное туннелирование.mp4'], 'am-file': () => ['video-am-file.mp4', 'Файл ключа.mp4'] };
+if (IOS_KEYSHARE) delete AM_VIDS['am-key'];   // ролик iPhone показывает копирование ключа; для пути через «Поделиться» ещё не записан
 const amFsPad = () => G.kmax ? 300 : 100;   // место под подпись внизу на весь экран (при записи — крупнее)
 const amSleep = ms => new Promise(r => setTimeout(r, amT(ms)));
 /* Проиграть сценарий по кругу. Свернули Telegram — ролик ждёт; закрыли шаг (элемент убран) — останавливается. */
@@ -2023,6 +2047,7 @@ async function guideOpen(slug, preview, draft, o = {}) { /* draft: {steps, i} �
     if (mg && mg.dyn) { const sv = amSaved(slug); G.kp = o.path || (sv && sv.p) || 'ask'; d = { title: mg.title, steps: amKeySteps(G.kp) }; }
     Object.assign(G, { steps: d.steps, i: draft ? draft.i : mg ? Math.min(o.start != null ? o.start : amResume(slug), d.steps.length - 1) : 0, slug, preview: !!preview, title: d.title, done: {}, dev: o.dev || (S.me.sub ? amDev() : 0) });
     for (let k = 0; k < G.i; k++) G.done[k] = 1;   // начали дальше первого шага — значит, его уже сделали
+    if (slug === 'am-key' && IOS_KEYSHARE && G.dev) keyFilePrep(G.dev).catch(() => {});   // файл ключа — заранее, к кнопке «Добавить в AmneziaVPN»
     const g = $('#guide'); g.classList.add('open'); g.innerHTML = `<div class="gglow"></div><div class="gside l"></div><div class="gside r"></div>
       <div class="top"><button class="round" data-act="g-prev" aria-label="Назад">${ic('back')}</button><div class="dashes"></div>${AM_VIDS[slug] && !G.once ? `<button class="round g-vid" data-act="g-video" aria-label="Скачать видеоинструкцию">${VID_IC}</button>` : '<i class="g-sp"></i>'}</div>
       <div class="body"><div class="shot"></div><div class="txt"></div></div><div class="foot"><button class="pill" data-act="g-next"></button></div>`;
@@ -3260,6 +3285,7 @@ Object.assign(A, {
     <div class="cta-wrap"><button class="pill danger" data-act="dev-del-go">Удалить</button></div>`),
   'dev-del-go': el => busy(el, async () => { const d = await api('/api/devices', { body: { op: 'delete', id: S.dev.id } }); if (myDev() === S.dev.id) LS.set('myDev', ''); sheetClose(); haptic('ok'); toast('Устройство удалено', 'check'); afterDev(d.sub); }),
   'k-open': keyAct(async (el, id) => { const k = await getKey(id); if (!k.open) throw new Error('Не получилось — возьмите файл ключа'); LS.set('myDev', id); haptic(); PF.openLink(k.open); }),
+  'k-share': keyAct(async (el, id) => { if (await keyShare(id)) { LS.set('myDev', id); haptic('ok'); } }),
   'k-copy': keyAct(async (el, id) => { const k = await getKey(id); await copy(k.link);
     if (el.dataset.flow) { LS.set('myDev', id); amRemember('am-key', 1); setTimeout(() => guideOpen('am-key'), 450); } }),
   'k-qr': keyAct(async (el, id) => { const k = await getKey(id); $('#zoom img').src = k.qr; $('#zoom').classList.add('open'); }),
