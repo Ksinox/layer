@@ -139,6 +139,7 @@ img.cn-av { object-fit: cover; background: none; }
   }
 
   /* строка на главном (вызывает app.js из extrasBlock) */
+  window.pgSites = el => pgSites(el);   // вкладка «Без VPN» (design.js) открывает этот же экран
   window.sitesRow = function (stt) {
     const live = stt === 'ok' || stt === 'fresh';
     if (!live || !S.me || S.me.guest) return '';

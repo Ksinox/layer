@@ -964,7 +964,7 @@ function giftSheet() {
 }
 /* «Подарить близкому»: человек сам видит, что может подарить неделю своим (кнопка у круга дней и один раз — после первого
    включения VPN, когда всё заработало). Окно: одна строка и «Отправить» — меню телефона (Max, WhatsApp, SMS…). */
-const giftCta = st => st === 'ok' && giftCan() ? `<div class="gift-cta"><button class="pill dark gift-btn" data-act="gift-quick"><i class="gb-ic">${ic('gift', 's')}</i>Подарить близкому</button></div>` : '';   // под кругом и строкой VPN
+const giftCta = st => st === 'ok' && giftCan() ? `<div class="gift-cta"><button class="pill dark gift-btn" data-act="gift-quick"><i class="gb-ic">${ic('gift', 's')}</i>Подарить другу</button></div>` : '';   // под кругом и строкой VPN
 const giftCan = () => { const g = S.me && S.me.gift; return !!(g && g.on && g.can && !S.me.sub.own && !S.me.sub.unlim && !S.me.user.gift_from); };
 /* Окно «Подарить близкому» — одна карта-подарок в двух исполнениях (gift.html?card=1 в рамке, та же карта, что получит друг):
    «Неделя» — стальная, бесплатная → «Отправить»; «VIP» — чёрный металл с лаймовой гравировкой, номинал 1/3/6/12 месяцев
@@ -978,7 +978,7 @@ function giftQuick() {
   const l = gqList(); GQ.vip = false; GQ.i = Math.max(0, l.findIndex(t => t.days >= 85 && t.days <= 95));
   sheet(`<div class="gq gq-card">${gstHtml('card')}
     ${l.length ? `<div class="gp-sw gq-sw" data-to="0"><i class="gp-th"></i><button class="on" data-act="gq-kind" data-k="week" aria-pressed="true" aria-label="Неделя">${ic('gift')}</button><button data-act="gq-kind" data-k="vip" aria-pressed="false" aria-label="VIP">${ic('crown')}</button></div>` : ''}
-    <h2>Подарить близкому</h2>
+    <h2>Подарить другу</h2>
     <div class="gq-week"><p class="gq-t">Друг или близкий получит неделю VPN бесплатно</p>
       ${g.first ? `<p class="gq-b">+${g.first} ${daysW(g.first)} вам, когда он оформит подписку</p>` : ''}</div>
     <div class="gq-vip"><button class="icb" data-act="gq-step" data-d="-1" aria-label="Меньше">${ic('chev', 's')}</button><span class="gq-nom"><b></b><small class="num"></small></span><button class="icb" data-act="gq-step" data-d="1" aria-label="Больше">${ic('chev', 's')}</button></div>
@@ -4313,11 +4313,11 @@ function pvBar() { /* полоса превью сверху: чья роль, �
     if (APP && !QS.get('open')) { const t = ntNative('takeOpen'); if (t) RQ = new URLSearchParams(t); }
     const open = RQ.get('open'), adm = isAdm();
     go(adm ? 'today' : 'home', true);
-    const INTRO_LIVE = true;   // интро утверждено 30.11: показываем один раз при первом открытии и в рабочей версии
+    const INTRO_LIVE = false;   // интро убрано (решение владельца 04.12): стартовый экран — телефон с нашим интерфейсом
     // интро — один раз: новому (ещё без ключа) — сразу, чем мы отличаемся; у кого ключ уже есть — после того, как VPN заработал,
     // а не между подарком и первым включением
     const inSt = adm ? '' : cState();
-    if ((PREVIEW || INTRO_LIVE) && !adm && !open && !LS.get(INTRO_KEY) && (inSt === 'new' || inSt === 'ok') && !appStartOn()) introOpen();
+    if (INTRO_LIVE && !adm && !open && !LS.get(INTRO_KEY) && (inSt === 'new' || inSt === 'ok') && !appStartOn()) introOpen();
     if (open === 'connect' && !adm && cState() === 'fresh') flowStart();
     else if (open === 'split' && !adm && S.me.split.has_file) splitSheet();
     else if (open === 'support') push(pgSupport);
