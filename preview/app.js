@@ -246,6 +246,7 @@ const P = {
   split: '<path d="M4 6h5l6 12h5"/><path d="M4 18h5l1.500-3"/><path d="M13.500 9 15 6h5"/>',
   wallet: '<rect x="3.500" y="6" width="17" height="13" rx="3"/><path d="M3.500 10h17"/><path d="M16 14.500h1.500"/>',
   book: '<path d="M5 4.500h10a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/>',
+  windows: '<path d="M4 6.2 11 5.200v6.300H4z"/><path d="M13 4.900 20 4v7.500h-7z"/><path d="M4 12.500h7v6.300L4 17.800z"/><path d="M13 12.500h7V20l-7-.900z"/>',
   android: '<path d="M6 18v-7a6 6 0 0 1 12 0v7z"/><path d="m8 5.500-1.500-2.500"/><path d="m16 5.500 1.500-2.500"/><path d="M9.500 9.500h.01"/><path d="M14.500 9.500h.01"/><path d="M9 18v3"/><path d="M15 18v3"/>',
   apple: '<path d="M16.500 12.500c0-2.200 1.800-3.200 1.900-3.300-1-1.500-2.600-1.700-3.200-1.700-1.400-.100-2.600.800-3.300.800s-1.700-.800-2.900-.800c-1.500 0-2.900.900-3.600 2.200-1.600 2.700-.400 6.700 1.100 8.900.700 1.100 1.600 2.300 2.800 2.200 1.100 0 1.500-.700 2.900-.700s1.700.700 2.900.700 2-1.100 2.700-2.200c.500-.700.900-1.500 1.100-2.300-1.400-.600-2.400-2-2.400-3.800z"/><path d="M14.500 5.200c.600-.800 1-1.800.9-2.900-.900.100-2 .600-2.600 1.400-.600.700-1.100 1.700-.900 2.700 1 .100 2-.500 2.600-1.200z"/>',
   monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/><path d="M12 16v4"/>',
@@ -917,6 +918,7 @@ function extrasBlock(st) {
       ${row(['chat', S.me.support_unread ? 'acc' : ''], 'Написать в поддержку', '', S.me.support_unread ? `<span class="badge">${S.me.support_unread}</span>` : '', 'support')}
       ${row('book', 'Инструкции', '', '', 'guides-open')}</div>
     ${!APP && PLATFORM === 'android' ? `<div class="cap">Приложение</div><div class="group">${row(['android', 'andr'], 'Приложение для Android', '', '', 'apk-me')}</div>` : ''}
+    ${!APP && PLATFORM === 'desktop' && ON_WIN ? `<div class="cap">Приложение</div><div class="group">${row(['windows', 'winc'], 'Приложение для Windows', '', '', 'win-me')}</div>` : ''}
     ${APP ? tgRow() + appOutRow() : ''}`;
 }
 
@@ -2257,6 +2259,7 @@ function pgHub(el) {
       ${row('gift', 'Подарок другу', S.me.gift && S.me.gift.on ? `неделя другу · +${S.me.gift.first} дней за оплату` : 'выключено', '', 'a-gift')}
       ${row(['gift', GP() && GP().season ? 'acc' : ''], 'Подарочный срок', GP() && GP().season ? 'новогодний режим' : '1, 3, 12 месяцев другому', '', 'a-giftpay')}
       ${row('android', 'Приложение для Android', '', '', 'a-apk')}
+      ${row('windows', 'Приложение для Windows', '', '', 'a-win')}
       ${row('globe', 'Название и страна', `${esc(sv.name)} · ${esc(countryName(sv))}`, '', 'set-basics')}</div>
     <div class="cap">Сервер</div><div class="group">
       ${row(['clock', sp && sp.days_left <= 7 ? 'warn' : ''], 'Оплачен до', '', sp ? dLong(sp.until) : 'не указано', 'srv-paid')}
@@ -2311,6 +2314,37 @@ async function apkMeSheet() {
   sheet(`${apTitle}<div class="ap-card">${apLock()}${d.url ? apBadge('apk-me-dl') : ''}${apMeta(d)}</div>
     <div class="apk-cd"><span>Код входа</span><b class="num">${code.slice(0, 3)} ${code.slice(3)}</b><button class="ict-b" data-act="copy" data-text="${code}" aria-label="Скопировать код">${ic('copy')}</button></div>
     <p class="ap-way">В приложении: «У меня есть ключ» → «Код входа»</p>`);
+}
+/* Наше приложение для Windows (LayerTeam.exe, выпускает сессия layer-windows): та же учётная запись — вход тем же кодом.
+   Ссылка постоянная (GitHub Pages), версия и размер — из win/latest.json (размер из заголовка не годится: Pages отдаёт файл
+   сжатым, и браузер видит сжатый размер). Скачивает браузер: Telegram по downloadFile только сохраняет файл, а .exe удобнее
+   сразу запустить из загрузок браузера. */
+const WIN_EXE = 'https://ksinox.github.io/layer/win/LayerTeam.exe';
+const ON_WIN = /Windows NT/i.test(navigator.userAgent || '');
+const WINL = '<svg class="andr" viewBox="0 0 24 24" aria-hidden="true"><path fill="#00A4EF" d="M3 5.300 10.400 4.200v7.100H3zm8.600-1.300L21 2.600v8.700h-9.400zM3 12.700h7.400v7.100L3 18.700zm8.600 0H21v8.700l-9.400-1.400z"/></svg>';
+const winTitle = `<h2 class="ap-t">${WINL}Приложение для Windows</h2>`;
+async function winInfo() {
+  if (S.winInfo) return S.winInfo;
+  const w = {};
+  try { const r = await fetch(WIN_EXE.replace(/LayerTeam\.exe$/, 'latest.json'), { cache: 'no-store' }); const j = await r.json(); w.ver = j.ver || ''; w.size = +j.size || 0; } catch (e) { /* без версии */ }
+  return (S.winInfo = w);
+}
+async function winMeSheet() {
+  sheet(`${winTitle}<div class="skel" style="height:150px"></div><div class="skel" style="height:70px"></div>`);
+  let d, w; try { [d, w] = await Promise.all([api('/api/app/code', { method: 'POST' }), winInfo()]); } catch (e) { return fail(e); }
+  if (!SH.open) return;
+  S.winMe = d;
+  const code = String(d.code || '');
+  sheet(`${winTitle}<div class="ap-card">${apLock()}${apBadge('win-me-dl')}${apMeta(w)}</div>
+    <div class="apk-cd"><span>Код входа</span><b class="num">${code.slice(0, 3)} ${code.slice(3)}</b><button class="ict-b" data-act="copy" data-text="${code}" aria-label="Скопировать код">${ic('copy')}</button></div>
+    <p class="ap-way">В приложении: «У меня есть ключ» → «Код входа»</p>`);
+}
+async function winSheet() {   // админу: ссылку — человеку
+  sheet(`${winTitle}<div class="skel" style="height:54px"></div><div class="skel" style="height:60px"></div>`);
+  const w = await winInfo(); if (!SH.open) return;
+  sheet(`${winTitle}<div class="ap-card">${apLock()}${apMeta(w)}</div>
+    <div class="cap">Ссылка</div>
+    <div class="reqs"><div class="cpf"><span class="cpf-t"><small>Скачать для Windows</small><b class="apk-u">${esc(WIN_EXE.replace(/^https?:\/\//, ''))}</b></span>${cpBtn(WIN_EXE, 'ссылку')}</div></div>`);
 }
 /* APK для Android: отправить в Telegram (окно выбора чата) или ссылкой — для Max и других, где .apk файлом не отправить; QR — человеку рядом */
 async function apkSheet() {
@@ -2998,6 +3032,11 @@ const A = {
   'a-funnel': () => { haptic(); funnelSheet(); },
   'a-apk': () => apkSheet(),
   'apk-me': () => apkMeSheet(),
+  'a-win': () => winSheet(),
+  'win-me': () => winMeSheet(),
+  'win-me-dl': () => { const d = S.winMe;
+    try { navigator.clipboard.writeText(String((d && d.code) || '')).catch(() => {}); } catch (e) { /* без буфера — введёт сам */ }
+    PF.openLink(WIN_EXE); haptic('ok'); toast('Код входа скопирован', 'check'); },
   'apk-me-dl': () => { const d = S.apkMe; if (!d || !d.url) return;   // код — сразу в буфер: в приложении он подставится сам
     try { navigator.clipboard.writeText(String(d.code || '')).catch(() => {}); } catch (e) { /* без буфера — введёт сам */ }
     if (PF.canDl()) PF.download(d.url, 'LAYER-TEAM.apk'); else PF.openLink(d.url);
