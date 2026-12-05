@@ -1410,8 +1410,8 @@ function dvcHtml(c) {
   return `<div class="dvc-code"><small>Код для приложения</small><b class="num">${dg}</b><button class="ict-b" data-act="copy" data-text="${s}" aria-label="Скопировать код">${ic('copy')}</button></div>
     <div class="dvc-apps">${app(c.apk, ANDR, 'Android')}${app(c.win, WINL, 'Windows')}</div>`;
 }
-function dvcLoad(id) {
-  api('/api/dev/code?device=' + id).then(c => {
+function dvcLoad(id, get) {   // get — свой запрос (админ: код устройства клиента)
+  (get ? get() : api('/api/dev/code?device=' + id)).then(c => {
     const old = S.dcode[id]; S.dcode[id] = c;
     const box = $('#sheet .dvc'); if (!box || +box.dataset.dev !== id || (old && old.code === c.code && box.querySelector('.dvc-code'))) return;
     box.innerHTML = dvcHtml(c);
@@ -3116,14 +3116,18 @@ const A = {
     <div class="stepper"><button data-act="st" data-d="-1" aria-label="Меньше">${ic('minus')}</button><b class="num"><span id="st-v">${stepDays}</span><small>устр.</small></b><button data-act="st" data-d="1" aria-label="Больше">${ic('plus')}</button></div>
     <div class="cta-wrap"><button class="pill" data-act="u-max-go">Сохранить</button></div>`); },
   'u-max-go': el => busy(el, async () => { await api(`/api/admin/user/${encodeURIComponent(S.cur.key)}/setmax`, { body: { n: stepDays } }); sheetClose(); haptic('ok'); repaint(); }),
-  'u-dev': el => { const x = S.cur.devices.find(v => v.id === +el.dataset.id); S.udev = x; sheet(`<h2>${esc(x.name)}</h2><p class="sub">${esc(x.email)} · трафик ${bytes(x.traffic)}</p>
+  /* устройство клиента (админ): как у клиента — сверху крупно код для нашего приложения и ссылки Android / Windows (админ может сам настроить за человека);
+     AmneziaVPN — ниже: QR, ссылка на страницу ключа и явная кнопка «файл ключа мне в Telegram» */
+  'u-dev': el => { const x = S.cur.devices.find(v => v.id === +el.dataset.id); S.udev = x; const key = S.cur.key; sheet(`<h2>${esc(x.name)}</h2><p class="sub">${esc(x.email)} · трафик ${bytes(x.traffic)}</p>
+    <div class="dvc" data-dev="${x.id}">${dvcHtml(S.dcode[x.id])}</div>
+    <div class="cap">AmneziaVPN</div>
     <div class="ictiles">
       <button class="ict" data-act="u-dev-qr">${ic('qr')}<span>QR-код</span></button>
-      <button class="ict" data-act="u-dev-key" aria-label="Прислать этот ключ мне в чат">${ic('send')}<span>Мне в чат</span></button>
-      ${x.open ? `<button class="ict" data-act="copy" data-text="${esc(x.open)}" aria-label="Скопировать ссылку для Android">${ic('copy')}<span>Ссылка Android</span></button>` : ''}</div>
-    ${x.open ? `` : ''}
-    ${S.cur.devices.length > 1 ? `<button class="pill danger sm" style="margin-top:10px" data-act="u-dev-del">${ic('trash', 's')}Удалить устройство</button>` : ''}`); },
-  'u-dev-key': el => busy(el, async () => { await api(`/api/admin/user/${encodeURIComponent(S.cur.key)}/sendkey`, { body: { device: S.udev.id } }); haptic('ok'); toast('Ключ отправлен вам в чат', 'send'); }),
+      ${x.open ? `<button class="ict" data-act="copy" data-text="${esc(x.open)}" aria-label="Скопировать ссылку на страницу ключа">${ic('copy')}<span>Ссылка на ключ</span></button>` : ''}</div>
+    <button class="pill dark sm" style="margin-top:10px" data-act="u-dev-key">${ic('send', 's')}Прислать файл ключа мне в Telegram</button>
+    ${S.cur.devices.length > 1 ? `<button class="pill danger sm" style="margin-top:10px" data-act="u-dev-del">${ic('trash', 's')}Удалить устройство</button>` : ''}`);
+    dvcLoad(x.id, () => api(`/api/admin/user/${encodeURIComponent(key)}/devcode`, { body: { device: x.id } })); },
+  'u-dev-key': el => busy(el, async () => { await api(`/api/admin/user/${encodeURIComponent(S.cur.key)}/sendkey`, { body: { device: S.udev.id } }); haptic('ok'); toast('Файл ключа отправлен вам в Telegram', 'send'); }),
   'u-dev-del': el => busy(el, async () => { await api(`/api/admin/user/${encodeURIComponent(S.cur.key)}/devdel`, { body: { id: S.udev.id } }); sheetClose(); haptic('ok'); repaint(); }),
   st: el => { stepDays = Math.max(1, Math.min(3650, stepDays + (+el.dataset.d))); $('#st-v').innerHTML = roll('st', stepDays); haptic(); },
   'st-set': el => { stepDays = +el.dataset.v; $('#st-v').innerHTML = roll('st', stepDays); haptic(); },
