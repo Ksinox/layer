@@ -1397,11 +1397,34 @@ function keyTiles(d, here) {
     : `<button class="act main" data-act="k-copy" data-dev="${d.id}">${ic('copy', 's')}<span>Скопировать ключ</span></button>`;
   return `<div class="acts4">${main}${here && PLATFORM === 'desktop' ? '' : t('k-copy', 'copy', 'Скопировать')}${t('k-qr', 'qr', 'QR-код')}${t('k-file', 'download', 'Файл ключа', 'data-fmt="file"')}${t('k-chat', 'send', 'Прислать в чат')}</div>`;
 }
+/* Код устройства (владелец 05.12): первым делом — шесть цифр. Их вводят в нашем приложении (APK, LayerTeam.exe), и оно входит
+   сразу этим устройством. Под кодом — ссылки на приложения: нажал — ссылка скопирована, отправил себе на то устройство.
+   AmneziaVPN (ключ, QR) — вторым планом ниже. Код одноразовый, живёт сутки; окно каждый раз спрашивает актуальный (сервер
+   выдаёт новый, если старый введён или скоро истечёт). В самом приложении у своего устройства кода нет — оно уже вошло. */
+S.dcode = {};
+const dvcOn = d => !(APP && d.id === myDev());
+function dvcHtml(c) {
+  if (!c) return `<div class="skel" style="height:86px"></div><div class="skel" style="height:56px"></div>`;
+  const s = String(c.code || ''), dg = (s.slice(0, 3) + ' ' + s.slice(3)).split('').map((ch, k) => ch === ' ' ? '<em></em>' : `<i style="--i:${k}">${ch}</i>`).join('');
+  const app = (url, logo, name) => url ? `<button class="dvc-app" data-act="dl-copy" data-url="${esc(url)}" data-what="${name}">${logo}<span>${name}</span><span class="dvc-cp">${ic('copy', 's')}${ic('check', 's')}</span></button>` : '';
+  return `<div class="dvc-code"><small>Код для приложения</small><b class="num">${dg}</b><button class="ict-b" data-act="copy" data-text="${s}" aria-label="Скопировать код">${ic('copy')}</button></div>
+    <div class="dvc-apps">${app(c.apk, ANDR, 'Android')}${app(c.win, WINL, 'Windows')}</div>`;
+}
+function dvcLoad(id) {
+  api('/api/dev/code?device=' + id).then(c => {
+    const old = S.dcode[id]; S.dcode[id] = c;
+    const box = $('#sheet .dvc'); if (!box || +box.dataset.dev !== id || (old && old.code === c.code && box.querySelector('.dvc-code'))) return;
+    box.innerHTML = dvcHtml(c);
+  }).catch(e => { const box = $('#sheet .dvc'); if (box && +box.dataset.dev === id) box.innerHTML = `<p class="note">${esc(e.message || 'Нет связи')}</p>`; });
+}
 function devOpen(id, other) {
   const d = S.me.sub.devices.find(x => x.id === id); if (!d) return; S.dev = d;
   const ds = devSt(d), mine = d.id === myDev();
+  const code = dvcOn(d);
   const head = `<div class="dv-head"><span class="dv-ic ${ds}">${ic(devIc(d))}</span><div class="tx"><h2>${esc(d.name)}</h2><small>${devLine(d)}${mine ? ' · это устройство' : ''}</small></div>
-    <button class="round" data-act="dev-rename" aria-label="Переименовать">${ic('edit', 's')}</button></div>`;
+    <button class="round" data-act="dev-rename" aria-label="Переименовать">${ic('edit', 's')}</button></div>`
+    + (code ? `<div class="dvc" data-dev="${d.id}">${dvcHtml(S.dcode[d.id])}</div><div class="cap">AmneziaVPN</div>` : '');
+  if (code) dvcLoad(d.id);
   const del = S.me.sub.devices.length > 1 ? `<button class="lnk dng-l" data-act="dev-del">Удалить устройство</button>` : '';
   if (ds === 'new') {
     const elsewhere = other || (KINDS[d.kind] && d.kind !== HERE);
@@ -3319,9 +3342,12 @@ Object.assign(A, {
   'dev-open': el => devOpen(+el.dataset.id),
   'dev-other': el => devOpen(+el.dataset.id, true),
   'dev-add': el => addDevice(el.dataset.kind),
+  'dl-copy': el => { copy(el.dataset.url).then(() => toast(`Ссылка для ${el.dataset.what} скопирована`, 'check'));
+    el.classList.add('ok'); clearTimeout(el._ok); el._ok = setTimeout(() => el.classList.remove('ok'), 1500); },
   'kind-pick': el => { const name = $('#dv-name').value.trim(); if (name && !Object.values(KINDS).some(k => k.t === name)) S.newName = name; S.newKind = el.dataset.k; haptic(); addDraw(); },
   'dev-add-go': el => busy(el, async () => {
     const d = await api('/api/devices', { body: { op: 'add', name: $('#dv-name').value, kind: S.newKind } });
+    if (d.code) S.dcode[d.id] = Object.assign({}, d.code, { apk: d.apk, win: d.win });   // окно нового устройства — сразу с кодом
     afterDev(d.sub); haptic('ok'); sheetClose(); setTimeout(() => devOpen(d.id), 260);
   }),
   'dev-rename': () => sheet(`<h2>Название</h2><input class="field" id="dv-name" value="${esc(S.dev.name)}" maxlength="40"><div class="cta-wrap"><button class="pill" data-act="dev-rename-go">Сохранить</button></div>`),
