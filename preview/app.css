@@ -164,6 +164,29 @@ h2.ap-t svg.andr { width: 28px; height: 28px; }
 .apk-cd b { font-size: 26px; font-weight: 700; letter-spacing: .12em; }
 .ict-b { flex: none; width: 42px; height: 42px; border-radius: 13px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); display: grid; place-items: center; }
 .ict-b:active { transform: scale(.92); }
+/* код устройства (окно устройства): крупно шесть цифр — появляются по одной; под ним ссылки на наши приложения (нажал — скопирована) */
+.dvc { margin: 6px 0 4px; }
+.dvc-code { display: grid; grid-template-columns: 1fr auto; align-items: center; row-gap: 2px; padding: 14px 14px 14px 18px; border-radius: 20px;
+  background: var(--surface); border: 1px solid var(--line); }
+.dvc-code small { color: var(--dim); font-size: 13px; }
+.dvc-code b { grid-row: 2; display: flex; align-items: center; font-size: 36px; font-weight: 700; letter-spacing: .05em; line-height: 1.12; }
+.dvc-code b i { font-style: normal; display: inline-block; animation: dvcIn .5s var(--ease) both; animation-delay: calc(var(--i) * 50ms); }
+.dvc-code b em { width: .32em; }
+.dvc-code .ict-b { grid-column: 2; grid-row: 1 / span 2; }
+@keyframes dvcIn { from { opacity: 0; transform: translateY(9px); filter: blur(3px); } }
+.dvc-apps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.dvc-app { display: flex; align-items: center; gap: 10px; height: 54px; padding: 0 12px 0 14px; border-radius: 16px; background: var(--surface);
+  border: 1px solid var(--line); color: var(--text); font-size: 15px; font-weight: 600; transition: transform .2s var(--ease), border-color .3s; }
+.dvc-app:active { transform: scale(.97); }
+.dvc-app svg.andr { width: 22px; height: 22px; }
+.dvc-app > span:first-of-type { flex: 1; text-align: left; }
+.dvc-cp { display: grid; place-items: center; width: 20px; height: 20px; color: var(--dim); }
+.dvc-cp svg { grid-area: 1 / 1; transition: opacity .2s, transform .35s cubic-bezier(.3, 1.6, .5, 1); }
+.dvc-cp svg + svg { opacity: 0; transform: scale(.4) rotate(-20deg); color: var(--accent); }
+.dvc-app.ok { border-color: rgba(184, 243, 60, .45); }
+.dvc-app.ok .dvc-cp svg:first-child { opacity: 0; transform: scale(.4); }
+.dvc-app.ok .dvc-cp svg + svg { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .dvc-code b i { animation: none; } }
 .ap-way { margin: 10px 2px 0; color: var(--faint); font-size: 13px; }
 .row .tx { flex: 1; min-width: 0; }
 .row .tx b { display: block; font-size: 15.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
