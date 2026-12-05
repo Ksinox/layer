@@ -243,7 +243,7 @@ const P = {
   pause: '<path d="M8 5.500v13M16 5.500v13" stroke-width="2.600"/>',
   search: '<circle cx="11" cy="11" r="6.500"/><path d="m16 16 4 4"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.500M12 7.800h.01"/>',
-  split: '<path d="M4 6h5l6 12h5"/><path d="M4 18h5l1.500-3"/><path d="M13.500 9 15 6h5"/>',
+  split: '<path d="M3 12h5"/><path d="M8 12c3.2 0 4-5.5 8-5.5h4"/><path d="M8 12c3.2 0 4 5.5 8 5.5h4"/><path d="m17.5 4 2.5 2.5-2.5 2.5"/><path d="m17.5 15 2.5 2.5-2.5 2.5"/>',
   wallet: '<rect x="3.500" y="6" width="17" height="13" rx="3"/><path d="M3.500 10h17"/><path d="M16 14.500h1.500"/>',
   book: '<path d="M5 4.500h10a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/>',
   windows: '<path d="M4 6.2 11 5.200v6.300H4z"/><path d="M13 4.900 20 4v7.500h-7z"/><path d="M4 12.500h7v6.300L4 17.800z"/><path d="M13 12.500h7V20l-7-.900z"/>',
