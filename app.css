@@ -86,6 +86,17 @@ h1.large { font-size: 34px; line-height: 1.08; font-weight: 700; letter-spacing:
 .brand .b-ic img { display: block; height: 34px; width: auto; pointer-events: none; }
 .brand img.b-wm { display: block; height: 11px; width: auto; flex: none; pointer-events: none; }
 @keyframes bGlow { 50% { filter: drop-shadow(0 0 2px rgba(var(--glow), .22)); } }
+/* узкий экран (маленький Android, узкое окно Windows): логотип не упирается в страну — знак и надпись мельче, между ними и страной всегда воздух */
+.nav { gap: 14px; }
+.brand { min-width: 0; }
+@media (max-width: 400px) {
+  .brand { gap: 8px; }
+  .brand .b-ic, .brand .b-ic img { height: 30px; }
+  .brand img.b-wm { height: 9px; }
+  .nav .nav-r { gap: 6px; }
+  .nav-r .chip { gap: 6px; padding: 0 10px 0 5px; }
+}
+@media (max-width: 330px) { .brand img.b-wm, .brand span.b-wm { display: none; } }
 .chip { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px 0 6px; border-radius: 999px;
   background: var(--surface-2); font-size: 13px; font-weight: 600; color: var(--text); transition: transform .15s; }
 .chip.plain { padding: 0 12px; }
