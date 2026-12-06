@@ -965,7 +965,7 @@ function giftSheet() {
 /* «Подарить близкому»: человек сам видит, что может подарить неделю своим (кнопка у круга дней и один раз — после первого
    включения VPN, когда всё заработало). Окно: одна строка и «Отправить» — меню телефона (Max, WhatsApp, SMS…). */
 const giftCta = st => st === 'ok' && giftCan() ? `<div class="gift-cta"><button class="pill dark gift-btn" data-act="gift-quick"><i class="gb-ic">${ic('gift', 's')}</i>Подарить другу</button></div>` : '';   // под кругом и строкой VPN
-const giftCan = () => { const g = S.me && S.me.gift; return !!(g && g.on && g.can && !S.me.sub.own && !S.me.sub.unlim && !S.me.user.gift_from); };
+const giftCan = () => { const g = S.me && S.me.gift; return !!(g && g.on && g.can && (isAdm() || (!S.me.sub.own && !S.me.sub.unlim && !S.me.user.gift_from))); };   // админ тоже дарит (владелец 06.12): приглашённый считается его, бонусы ему не начисляются
 /* Окно «Подарить близкому» — одна карта-подарок в двух исполнениях (gift.html?card=1 в рамке, та же карта, что получит друг):
    «Неделя» — стальная, бесплатная → «Отправить»; «VIP» — чёрный металл с лаймовой гравировкой, номинал 1/3/6/12 месяцев
    (S.me.giftpay.tariffs) листается свайпом или колесом по карте и стрелками, под картой — цена → «Оплатить» (обычный путь подарочного срока).
@@ -1014,7 +1014,7 @@ function giftWowArm() {
   if (LS.get('giftWow')) return;
   setTimeout(() => {
     const v = appJ('vpnState', {});
-    if (v.state !== 'on' || !(v.hs > 0) || !giftCan() || S.stack.length || SH.open || $('#flow.open') || $('#intro.open') || !appHere()) return;
+    if (v.state !== 'on' || !(v.hs > 0) || !giftCan() || isAdm() || S.stack.length || SH.open || $('#flow.open') || $('#intro.open') || !appHere()) return;
     LS.set('giftWow', '1'); LS.set('giftAsked', '1'); haptic('light'); giftQuick();
   }, 25000);
 }
@@ -2253,6 +2253,7 @@ function todayDraw(el, ov, us, th) {
         <div class="tile"><span class="k">Доход за 30 дней</span><span class="v num">${rubR('s-inc', stats.income30, true)}</span></div></div>
       <div class="group" style="margin-top:10px">
         ${row('users', 'Ждут доступа', '', `<span class="num">${waiting}</span>`, 'clients-new')}
+        ${giftCan() ? row(['gift', 'acc'], 'Подарить другу', 'неделя VPN бесплатно', '', 'gift-quick') : ''}
         ${ov.funnel ? row('gift', 'Подарки · 30 дней', '', `<span class="num">${ov.funnel.week.sent + ov.funnel.paid.bought}</span>`, 'a-funnel') : ''}</div>`;
   animateRings(td);
 }
