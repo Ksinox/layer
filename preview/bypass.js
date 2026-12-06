@@ -868,8 +868,13 @@
     L2.lane.forEach((it, k) => {
       if (it.dying && now - it.dying > 450) { it.el.remove(); it.line.remove(); L2.lane.delete(k); return; }
       it.x += shift;
-      if (it.x > g.bw + 10 && k !== dragK) { it.x = Math.min(minX, 0) - SP; minX = it.x; }   // уехал вправо — встаёт в хвост слева
-      else if (loop && it.x < -SP - 10 && k !== dragK) { it.x = Math.max(maxX, g.bw - SP) + SP; maxX = it.x; }   // прокрутили влево — в хвост справа
+      if (k !== dragK) {
+        if (loop) {   // кольцо длиной во все значки: ушёл за правый край — входит слева, и наоборот
+          const span = live * SP, R = g.bw + 10;
+          while (it.x > R) it.x -= span;
+          while (it.x < R - span) it.x += span;
+        } else if (it.x > g.bw + 10) { it.x = Math.min(minX, 0) - SP; minX = it.x; }   // значков мало — уехал вправо, встаёт в хвост слева
+      }
       it.el.style.transform = `translate3d(${it.x}px,0,0)`;
       // линия к узлу VPN: от верха значка (у взятого — от пальца, тянется как резинка)
       let sx, sy;
