@@ -690,7 +690,7 @@
 .bv2-pr .bv-lg { width: 38px; height: 38px; border-radius: 12px; font-size: 14px; filter: saturate(.7) brightness(.8); }
 .bv2-pr .bv-lg.site { border-radius: 50%; }
 .bv2-pr .bv-ty { display: none; }
-.bv2-mid { position: relative; flex: 1; min-height: 150px; display: flex; flex-direction: column; align-items: center; padding-top: 16px; }
+.bv2-mid { position: relative; flex: 1; min-height: 150px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding-bottom: 22px; }
 .bv2-node { position: relative; z-index: 2; width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; color: var(--accent);
   background: radial-gradient(circle at 50% 35%, #20260f, #0c0e07 72%); box-shadow: 0 0 0 1.5px rgba(184,243,60,.5), 0 0 36px rgba(184,243,60,.28); transition: color .4s, box-shadow .4s; }
 .bv2-node img { grid-area: 1 / 1; width: 46px; height: 46px; object-fit: contain; transition: opacity .4s; filter: drop-shadow(0 0 10px rgba(184,243,60,.35)); }
@@ -706,11 +706,18 @@
 @keyframes bv2-hit { 40% { transform: scale(1.08); } }
 .bv2-nl { position: relative; z-index: 2; margin-bottom: 12px; display: flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 700; }
 .bv2-nl .num { color: var(--dim); font-weight: 600; font-size: 14px; }
-.bv2-mid .round { position: absolute; right: 0; top: 40px; z-index: 2; }
+.bv2-mid .round { position: absolute; right: 0; top: calc(50% - 74px); z-index: 2; }
 .bv2.off .bv2-node { color: var(--dim); box-shadow: 0 0 0 1.5px rgba(255,255,255,.12); background: #111114; }
 .bv2.off .bv2-node::before, .bv2.off .bv2-node::after { display: none; }
 .bv2-band { position: relative; z-index: 2; flex: none; height: 116px; margin: 0 -16px 6px; overflow: hidden; touch-action: none;
   -webkit-mask: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
+.bv2-bar { display: none; position: relative; z-index: 2; flex: none; height: 14px; margin: -2px 26px 4px; cursor: grab; touch-action: none; }
+.bv2-bar::before { content: ""; position: absolute; left: 0; right: 0; top: 6px; height: 2px; border-radius: 2px; background: rgba(255,255,255,.07); }
+.bv2-bar i { position: absolute; top: 4px; left: 0; height: 6px; border-radius: 3px; background: rgba(var(--ice),.35); box-shadow: 0 0 10px rgba(var(--ice),.2);
+  transition: height .2s, top .2s, background .2s; will-change: transform; }
+.bv2-bar:hover i, .bv2-bar.on i { top: 3px; height: 8px; background: rgba(var(--ice),.6); }
+.bv2-bar.on { cursor: grabbing; }
+@media (hover: hover) and (pointer: fine) { .bv2-bar.has { display: block; } }
 .bv2-band::before { content: ""; position: absolute; left: 0; right: 0; top: 4px; bottom: 4px; border-radius: 26px; background: linear-gradient(180deg, rgba(255,255,255,.035), rgba(255,255,255,.015)); }
 .bv2-it { position: absolute; left: 0; top: 14px; width: 80px; display: flex; flex-direction: column; align-items: center; gap: 6px; will-change: transform, opacity; transition: opacity .45s; }
 .bv2-it .bv-lg { width: 60px; height: 60px; border-radius: 19px; font-size: 22px; transition: transform .2s var(--ease); }
@@ -736,7 +743,8 @@
 .bv2-ghost .bv-nm { opacity: 0; }`;
   { const st2 = document.createElement('style'); st2.textContent = css2; document.head.appendChild(st2); }
 
-  const L2 = { lane: new Map(), pris: new Map(), breaks: [], speed: 0, want: 26, last: 0, raf: 0, press: null, drag: null, geo: null, firstFill: true };
+  const L2 = { lane: new Map(), pris: new Map(), breaks: [], speed: 0, want: 26, last: 0, raf: 0, press: null, drag: null, geo: null, firstFill: true,
+    pan: null, panDx: 0, fv: 0, userAt: 0, off: 0, bar: null };   // прокрутка рукой: сдвиг за кадр, скорость броска, когда трогали
   const SP = 88;   // шаг ленты
   let root2 = null;
   const ease = t => 1 - Math.pow(1 - t, 3);
@@ -751,6 +759,7 @@
       <div class="bv2-mid"><div class="bv2-nl">Через VPN<span class="num"></span></div><div class="bv2-node"><img class="l" src="brand/mark-lime-hd.png" alt="" draggable="false"><img class="g" src="brand/mark-grey.png" alt="" draggable="false"></div>
         <button class="round" data-act="bv-all" aria-label="Все соединения">${sv('expand')}</button></div>
       <div class="bv2-band"></div>
+      <div class="bv2-bar"><i></i></div>
       <svg class="bv2-lines"><defs><linearGradient id="bv2g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgb(184,243,60)" stop-opacity=".95"/><stop offset="1" stop-color="rgb(150,200,255)" stop-opacity=".55"/></linearGradient></defs><g class="g-ln"></g><g class="g-brk"></g></svg>
     </div>`;
     root2 = el.querySelector('.bv2'); root = null;
@@ -759,6 +768,10 @@
     tick(true);
     const band = root2.querySelector('.bv2-band');
     band.addEventListener('pointerdown', down2);
+    // колесо мыши (и тачпад) крутит ленту вбок
+    band.addEventListener('wheel', e => { e.preventDefault(); L2.panDx -= (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * (e.deltaMode === 1 ? 16 : 1) * .9; L2.userAt = performance.now(); }, { passive: false });
+    const bar = root2.querySelector('.bv2-bar');
+    bar.addEventListener('pointerdown', e => { e.preventDefault(); bar.classList.add('on'); L2.bar = { x: e.clientX, pid: e.pointerId }; L2.userAt = performance.now(); try { bar.setPointerCapture(e.pointerId); } catch (x) { /* нет */ } });
     root2.addEventListener('dragstart', e => e.preventDefault());   // иначе Windows/браузер таскает саму картинку вместо значка
     cancelAnimationFrame(L2.raf); L2.last = 0; L2.raf = requestAnimationFrame(frame);
   }
@@ -842,16 +855,21 @@
     if (document.hidden) return;
     const g = geo();
     // скорость ленты плавно тянется к цели (нажали — притормаживает, отпустили — разгоняется)
-    L2.speed += ((L2.press || L2.drag ? 0 : L2.want) - L2.speed) * Math.min(1, dt * 4);
+    const touched = L2.press || L2.drag || L2.pan || L2.bar || now - L2.userAt < 2200;   // трогали — стоит, через 2 с снова едет
+    L2.speed += ((touched ? 0 : L2.want) - L2.speed) * Math.min(1, dt * 4);
+    if (!L2.pan) L2.fv *= Math.exp(-2.6 * dt);   // бросок затухает, как в играх
+    if (Math.abs(L2.fv) < 4) L2.fv = 0;
+    const shift = (L2.speed + L2.fv) * dt + L2.panDx; L2.panDx = 0; L2.off += shift;
     // ушёл значок — те, что левее, плавно догоняют и закрывают пустое место
     const ord = [...L2.lane.values()].filter(it => !it.dying).sort((p, q) => q.x - p.x);
     for (let i = 1; i < ord.length; i++) { const gap = ord[i - 1].x - ord[i].x; if (gap > SP + 1) ord[i].x += Math.min(gap - SP, 170 * dt); }
-    let minX = Infinity; L2.lane.forEach(it => { if (!it.dying) minX = Math.min(minX, it.x); });
-    const dragK = L2.drag && L2.drag.k;
+    let minX = Infinity, maxX = -Infinity, live = 0; L2.lane.forEach(it => { if (!it.dying) { minX = Math.min(minX, it.x); maxX = Math.max(maxX, it.x); live++; } });
+    const dragK = L2.drag && L2.drag.k, loop = live * SP > g.bw + SP;   // кольцо — когда значков больше, чем влезает
     L2.lane.forEach((it, k) => {
       if (it.dying && now - it.dying > 450) { it.el.remove(); it.line.remove(); L2.lane.delete(k); return; }
-      it.x += L2.speed * dt;
+      it.x += shift;
       if (it.x > g.bw + 10 && k !== dragK) { it.x = Math.min(minX, 0) - SP; minX = it.x; }   // уехал вправо — встаёт в хвост слева
+      else if (loop && it.x < -SP - 10 && k !== dragK) { it.x = Math.max(maxX, g.bw - SP) + SP; maxX = it.x; }   // прокрутили влево — в хвост справа
       it.el.style.transform = `translate3d(${it.x}px,0,0)`;
       // линия к узлу VPN: от верха значка (у взятого — от пальца, тянется как резинка)
       let sx, sy;
@@ -860,10 +878,17 @@
       const ex = g.nx, ey = g.ny, dy = sy - ey;
       it.line.setAttribute('d', `M${sx.toFixed(1)} ${sy.toFixed(1)}C${sx.toFixed(1)} ${(sy - dy * .5).toFixed(1)} ${ex.toFixed(1)} ${(ey + dy * .5).toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`);
       const edge = k === dragK ? 1 : Math.max(0, Math.min(1, Math.min(it.x + 60, g.bw - it.x - 20) / 70));
-      it.line.style.opacity = it.dying || (k === dragK && L2.drag.broken) ? 0 : edge;
-      it.line.classList.toggle('tau', k === dragK && !L2.drag.broken);
-      if (k === dragK) it.line.style.setProperty('--tw', (2.4 - Math.min(1, L2.drag.pull / BREAK) * 1.5).toFixed(2));
+      it.line.style.opacity = it.dying ? 0 : edge;
+      it.line.classList.toggle('tau', k === dragK);
+      if (k === dragK) it.line.style.setProperty('--tw', (2.4 - Math.min(1, L2.drag.pull / 260) * 1.3).toFixed(2));
     });
+    // полоса прокрутки (с мышью): где мы в кольце
+    const barEl = root2.querySelector('.bv2-bar'), span = live * SP;
+    barEl.classList.toggle('has', loop);
+    if (loop) {
+      const tw = barEl.clientWidth, w = Math.max(28, tw * g.bw / span), ph = ((-L2.off % span) + span) % span / span;
+      const th = barEl.firstChild; th.style.width = w + 'px'; th.style.transform = `translate3d(${(ph * (tw - w)).toFixed(1)}px,0,0)`;
+    }
     // узники: медленно бродят, мягко расталкивают друг друга и отталкиваются от стен
     const ps = [...L2.pris.values()];
     for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
@@ -895,19 +920,47 @@
 
   // ---------- взять значок с ленты и бросить в тюрьму ----------
   function down2(e) {
-    const el = e.target.closest('.bv2-it'); if (!el || e.button > 0) return;
-    const it = L2.lane.get(el.dataset.k); if (!it || it.dying) return;
+    if (e.button > 0) return;
     e.preventDefault();   // без выделения картинки и системного перетаскивания
-    L2.press = { k: it.k, el, x: e.clientX, y: e.clientY, pid: e.pointerId };
-    el.classList.add('press');
-    L2.press.timer = setTimeout(() => { if (L2.press && !L2.drag) start2(e); }, 260);
+    const el = e.target.closest('.bv2-it'), it = el && L2.lane.get(el.dataset.k);
+    L2.fv = 0; L2.userAt = performance.now();   // палец на ленте — она замирает (и бросок гасится)
+    L2.press = { k: it && !it.dying ? it.k : null, el: it && !it.dying ? el : null, x: e.clientX, y: e.clientY, pid: e.pointerId };
+    if (L2.press.el) { el.classList.add('press'); L2.press.timer = setTimeout(() => { if (L2.press && !L2.drag && !L2.pan) start2(e); }, 320); }
   }
   addEventListener('pointermove', e => {
-    if (L2.press && e.pointerId === L2.press.pid && !L2.drag && Math.hypot(e.clientX - L2.press.x, e.clientY - L2.press.y) > 6) start2(e);
+    if (L2.bar && e.pointerId === L2.bar.pid) {   // тянем полосу: вправо — лента едет влево
+      const g = geo(), tw = root2.querySelector('.bv2-bar').clientWidth, span = Math.max(1, L2.lane.size * SP), w = Math.max(28, tw * g.bw / span);
+      L2.panDx -= (e.clientX - L2.bar.x) * span / Math.max(1, tw - w); L2.bar.x = e.clientX; L2.userAt = performance.now(); return;
+    }
+    const pr = L2.press;
+    if (pr && e.pointerId === pr.pid && !L2.drag && !L2.pan) {
+      const dx = e.clientX - pr.x, dy = e.clientY - pr.y;
+      if (Math.hypot(dx, dy) > 7) {
+        if (pr.el && -dy > Math.abs(dx) * .8) start2(e);   // вверх — берём значок
+        else {   // вбок — крутим ленту
+          clearTimeout(pr.timer); if (pr.el) pr.el.classList.remove('press');
+          L2.pan = { pid: pr.pid, x: e.clientX, t: performance.now(), v: 0 };
+        }
+      }
+    }
+    if (L2.pan && e.pointerId === L2.pan.pid) {
+      const now = performance.now(), d = e.clientX - L2.pan.x, dt = Math.max(1, now - L2.pan.t);
+      L2.panDx += d; L2.pan.v = L2.pan.v * .6 + (d / dt * 1000) * .4; L2.pan.x = e.clientX; L2.pan.t = now; L2.userAt = now;
+    }
     if (L2.drag && e.pointerId === L2.drag.pid) move2(e);
   });
-  addEventListener('pointerup', e => { if (L2.press) { clearTimeout(L2.press.timer); L2.press.el.classList.remove('press'); } if (L2.drag) end2(e); L2.press = null; });
-  addEventListener('pointercancel', () => { if (L2.press) { clearTimeout(L2.press.timer); L2.press.el.classList.remove('press'); } if (L2.drag) back2(); L2.press = null; });
+  function up2(cancel, e) {
+    if (L2.bar) { root2 && root2.querySelector('.bv2-bar').classList.remove('on'); L2.bar = null; L2.userAt = performance.now(); }
+    if (L2.press) { clearTimeout(L2.press.timer); if (L2.press.el) L2.press.el.classList.remove('press'); }
+    if (L2.pan) {   // отпустили с разгоном — лента летит дальше и плавно тормозит
+      const v = performance.now() - L2.pan.t > 90 ? 0 : L2.pan.v;
+      L2.fv = Math.max(-4200, Math.min(4200, v)); L2.pan = null; L2.userAt = performance.now();
+    }
+    if (L2.drag) cancel ? back2() : end2(e);
+    L2.press = null;
+  }
+  addEventListener('pointerup', e => up2(false, e));
+  addEventListener('pointercancel', e => up2(true, e));
   function start2(e) {
     const pr = L2.press, it = L2.lane.get(pr.k), s = BV.svc.get(pr.k); if (!it || !s) return;
     clearTimeout(pr.timer); pr.el.classList.remove('press');
@@ -918,7 +971,6 @@
     it.el.classList.add('hold');
     haptic(); move2(e);
   }
-  const BREAK = 120;   // насколько можно натянуть связь, прежде чем она лопнет
   function breakLine(it) {
     const len = it.line.getTotalLength ? it.line.getTotalLength() : 0, dd = it.line.getAttribute('d');
     if (len <= 20) return;
@@ -932,8 +984,7 @@
   }
   function move2(e) {
     const d = L2.drag; d.cx = e.clientX; d.cy = e.clientY;
-    d.pull = Math.hypot(d.cx - d.sx, d.cy - d.sy);
-    if (!d.broken && d.pull > BREAK) { breakLine(d.it); d.broken = true; haptic('medium'); }
+    d.pull = Math.hypot(d.cx - d.sx, d.cy - d.sy);   // связь только натягивается: рвётся, когда отпустили над тюрьмой
     d.gh.style.transform = `translate3d(${d.cx - 40}px,${d.cy - 36}px,0) scale(1.06)`;
     const c = d.cage, over = d.cx > c.left && d.cx < c.right && d.cy > c.top && d.cy < c.bottom + 10;
     if (over !== d.over) { d.over = over; root2.querySelector('.bv2-cage').classList.toggle('over', over); if (over) hapticSel(); }
@@ -948,7 +999,7 @@
     }
     L2.drag = null;
     root2.querySelector('.bv2-cage').classList.remove('over');
-    if (!d.broken) breakLine(it);   // не успела лопнуть при натяжении — рвётся сейчас
+    breakLine(it);
     it.line.remove(); it.el.remove(); L2.lane.delete(k);
     root2.querySelector('.bv2-node').classList.remove('hit'); void root2.offsetWidth;
     // значок улетает за решётку и становится узником
