@@ -741,58 +741,24 @@
 .bv2-ghost .bv-lg.site { border-radius: 50%; }
 .bv2-ghost.fly { transition: transform .5s var(--ease), opacity .5s; }
 .bv2-ghost .bv-nm { opacity: 0; }
-/* обучение: три шага в шторке, в каждом — маленькая живая сцена */
-.bvt { position: relative; width: 320px; max-width: 100%; height: 176px; margin: 4px auto 16px; border-radius: 22px; overflow: hidden;
-  background: radial-gradient(120% 90% at 50% 0%, rgba(150,200,255,.06), transparent 60%), #0b0b0e; box-shadow: inset 0 0 0 1px rgba(255,255,255,.05); }
-.bvt .ic { position: absolute; width: 40px; height: 40px; border-radius: 13px; display: grid; place-items: center; overflow: hidden; background: #1c1c21; }
-.bvt .ic .bv-lg { width: 40px; height: 40px; border-radius: 13px; font-size: 15px; }
-.bvt .ic .bv-ty { display: none; }
-.bvt svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.bvt .ln { fill: none; stroke: rgb(184,243,60); stroke-opacity: .75; stroke-width: 1.6; stroke-dasharray: 3 6; animation: bv2-flow .9s linear infinite; }
-.bvt .ln.ice { stroke: rgb(150,200,255); }
-.bvt .nd { position: absolute; width: 50px; height: 50px; border-radius: 50%; display: grid; place-items: center;
-  background: radial-gradient(circle at 50% 35%, #20260f, #0c0e07 72%); box-shadow: 0 0 0 1.5px rgba(184,243,60,.5), 0 0 26px rgba(184,243,60,.25); }
-.bvt .nd img { width: 30px; height: 30px; object-fit: contain; }
-.bvt .cg { position: absolute; left: 14px; right: 14px; top: 12px; height: 62px; border-radius: 16px; background: rgba(150,200,255,.05);
-  box-shadow: inset 0 0 0 1px rgba(150,200,255,.16); overflow: hidden; }
-.bvt .cg::after { content: ""; position: absolute; inset: 0; pointer-events: none;
-  background: repeating-linear-gradient(90deg, transparent 0 22px, rgba(200,215,240,.22) 22px 24px); }
-.bvt .lb { position: absolute; font-size: 11px; font-weight: 700; letter-spacing: .02em; color: var(--dim); text-transform: uppercase; }
-/* шаг 1: один поток уходит в VPN, другой — мимо, напрямую */
-.bvt.s1 .ph { left: 24px; top: 68px; }
-.bvt.s1 .nd { left: calc(50% - 25px); top: 18px; }
-.bvt.s1 .gl { position: absolute; right: 24px; top: 68px; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: rgb(150,200,255);
-  background: rgba(150,200,255,.08); box-shadow: inset 0 0 0 1px rgba(150,200,255,.2); }
-.bvt.s1 .gl svg { position: static; width: 20px; height: 20px; }
-.bvt .dot { position: absolute; left: 0; top: 0; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; offset-rotate: 0deg; }
-.bvt .dot.v { background: rgb(184,243,60); box-shadow: 0 0 8px rgb(184,243,60); animation: bvt-run 2.4s linear infinite; }
-.bvt .dot.d { background: rgb(150,200,255); box-shadow: 0 0 8px rgb(150,200,255); animation: bvt-run 2.4s linear infinite; }
-@keyframes bvt-run { from { offset-distance: 0%; opacity: 0; } 12% { opacity: 1; } 88% { opacity: 1; } to { offset-distance: 100%; opacity: 0; } }
-/* шаг 2: значок с ленты поднимается в тюрьму, связь рвётся над ней */
-.bvt.s2 .band { position: absolute; left: 0; right: 0; bottom: 14px; height: 52px; }
-.bvt.s2 .ic.b1 { left: 62px; bottom: 12px; } .bvt.s2 .ic.b3 { left: 218px; bottom: 12px; }
-.bvt.s2 .ic.mv { left: 140px; bottom: 12px; animation: bvt-lift 3.2s var(--ease) infinite; z-index: 3; }
-.bvt.s2 .nd { left: 146px; top: 82px; width: 28px; height: 28px; z-index: 2; } .bvt.s2 .nd img { width: 17px; height: 17px; }
-.bvt.s2 .fg { position: absolute; left: 156px; bottom: 6px; width: 26px; height: 26px; border-radius: 50%; z-index: 3;
-  background: rgba(255,255,255,.18); box-shadow: 0 0 0 1.5px rgba(255,255,255,.5); animation: bvt-finger 3.2s var(--ease) infinite; }
-@keyframes bvt-lift { 0%, 14% { transform: none; } 52%, 64% { transform: translateY(-106px) scale(1.06); } 74% { transform: translateY(-106px) scale(.82); opacity: .9; } 86%, 100% { transform: translateY(-106px) scale(.82); opacity: 0; } }
-@keyframes bvt-finger { 0% { opacity: 0; transform: scale(1.3); } 10% { opacity: 1; transform: none; } 52%, 62% { opacity: 1; transform: translateY(-106px); } 70%, 100% { opacity: 0; transform: translateY(-106px) scale(1.2); } }
-.bvt.s2 .ln.m { animation: bv2-flow .9s linear infinite, bvt-cut 3.2s linear infinite; }
-@keyframes bvt-cut { 0%, 62% { opacity: .9; } 66%, 92% { opacity: 0; } 100% { opacity: .9; } }
-.bvt.s2 .spk { position: absolute; left: 146px; top: 46px; width: 28px; height: 28px; border-radius: 50%; box-shadow: 0 0 0 1.5px rgb(214,226,255); opacity: 0; animation: bvt-spark 3.2s ease-out infinite; }
-@keyframes bvt-spark { 0%, 63% { opacity: 0; transform: scale(.2); } 66% { opacity: 1; } 80%, 100% { opacity: 0; transform: scale(1.4); } }
-.bvt.s2 .up { position: absolute; right: 22px; top: 84px; color: var(--dim); animation: bvt-up 1.6s ease-in-out infinite; }
-.bvt.s2 .up svg { position: static; width: 20px; height: 20px; transform: rotate(-90deg); }
-@keyframes bvt-up { 50% { transform: translateY(-6px); } }
-/* шаг 3: тюрьма крупно, узники бродят, касание открывает */
-.bvt.s3 .cg { top: 18px; height: 140px; }
-.bvt.s3 .ic { width: 34px; height: 34px; border-radius: 11px; }
-.bvt.s3 .ic .bv-lg { width: 34px; height: 34px; border-radius: 11px; filter: saturate(.75) brightness(.85); }
-.bvt.s3 .p1 { left: 18%; top: 40px; animation: bvt-w1 7s ease-in-out infinite; } .bvt.s3 .p2 { left: 48%; top: 82px; animation: bvt-w2 8s ease-in-out infinite; }
-.bvt.s3 .p3 { left: 70%; top: 34px; animation: bvt-w3 6.5s ease-in-out infinite; }
-@keyframes bvt-w1 { 50% { transform: translate(34px, 30px); } } @keyframes bvt-w2 { 50% { transform: translate(-40px, -22px); } } @keyframes bvt-w3 { 50% { transform: translate(-18px, 46px); } }
-.bvt.s3 .tap { position: absolute; right: 30px; top: 30px; width: 30px; height: 30px; border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(255,255,255,.6); animation: bvt-tap 2.2s ease-out infinite; z-index: 3; }
-@keyframes bvt-tap { 0% { transform: scale(.4); opacity: 0; } 20% { opacity: 1; } 60%, 100% { transform: scale(1.5); opacity: 0; } }
+/* обучение: в каждом шаге — уменьшенная копия настоящего экрана (тот же вид), поверх — показ действия */
+.bvt-mini { position: relative; width: 100%; overflow: hidden; border-radius: 22px; margin: 4px 0 16px; background: var(--bg, #070709);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); }
+.bvt-clone { position: absolute; left: 50%; top: 0; transform-origin: 0 0; pointer-events: none; }
+.bvt-clone .bv-bar, .bvt-clone .bv2-bar { visibility: hidden; }
+.bvt-fg { position: absolute; left: 0; top: 0; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; z-index: 70; pointer-events: none;
+  background: rgba(255,255,255,.2); box-shadow: 0 0 0 2px rgba(255,255,255,.65), 0 6px 18px rgba(0,0,0,.5); opacity: 0; }
+.bvt-gh { position: absolute; left: 0; top: 0; z-index: 65; width: 80px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.bvt-gh .bv-lg { width: 64px; height: 64px; border-radius: 20px; box-shadow: 0 18px 44px rgba(0,0,0,.65); }
+.bvt-gh .bv-lg.site { border-radius: 50%; }
+.bvt-gh .bv-nm { display: none; }
+.bvt-clone .bv2-pr .bv-lg { animation: bvt-drift 6s ease-in-out infinite; }
+.bvt-clone .bv2-pr:nth-child(2n) .bv-lg { animation-duration: 7.5s; animation-direction: reverse; }
+.bvt-clone .bv2-pr:nth-child(3n) .bv-lg { animation-duration: 5.2s; }
+@keyframes bvt-drift { 33% { transform: translate(10px, 7px); } 66% { transform: translate(-8px, 11px); } }
+.bvt-tap { position: absolute; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; z-index: 70; pointer-events: none;
+  box-shadow: 0 0 0 2.5px rgba(255,255,255,.7); animation: bvt-tap 2.2s ease-out infinite; }
+@keyframes bvt-tap { 0% { transform: scale(.35); opacity: 0; } 20% { opacity: 1; } 60%, 100% { transform: scale(1.5); opacity: 0; } }
 .bvt-dots { display: flex; justify-content: center; gap: 6px; margin: 2px 0 14px; }
 .bvt-dots i { width: 6px; height: 6px; border-radius: 3px; background: var(--surface-3); transition: width .35s var(--ease), background .35s; }
 .bvt-dots i.on { width: 18px; background: rgb(184,243,60); }
@@ -837,38 +803,87 @@
 
   // ---------- обучение: 1) что это за режим, 2) как убрать из VPN, 3) что за «тюрьма» ----------
   const tourDone = () => { try { return localStorage.getItem('bvTour') === '1'; } catch (e) { return true; } };
-  function tourIcons() {   // настоящие значки с ленты; нет — нейтральные плитки
-    const got = [...(root2 ? root2.querySelectorAll('.bv2-it .bv-lg') : [])].slice(0, 3).map(e => e.outerHTML);
-    const gl = `<div class="bv-lg" style="background:#24242a"></div>`;
-    while (got.length < 3) got.push(gl);
-    const pr = [...(root2 ? root2.querySelectorAll('.bv2-pr .bv-lg') : [])].slice(0, 3).map(e => e.outerHTML);
-    while (pr.length < 3) pr.push(gl);
-    return { b: got, p: pr };
+  // копия настоящего экрана, обрезанная по полосе [y0, y1] (в координатах экрана «Без VPN»), высотой H
+  function miniShot(y0, y1, H) {
+    const W = root2.offsetWidth, Hr = root2.offsetHeight, k = Math.min(320 / W, H / (y1 - y0));
+    const box = document.createElement('div'); box.className = 'bvt-mini'; box.style.height = H + 'px';
+    const c = root2.cloneNode(true); c.classList.add('bvt-clone');
+    c.style.width = W + 'px'; c.style.height = Hr + 'px';
+    c.style.transform = `translate(${(-W * k / 2).toFixed(1)}px,${(-y0 * k + (H - (y1 - y0) * k) / 2).toFixed(1)}px) scale(${k.toFixed(4)})`;
+    box.appendChild(c);
+    return { box, c, k };
   }
+  // где элемент на экране «Без VPN» без учёта того, что шторка чуть уменьшила экран
+  function relRect(el) {
+    const R = root2.getBoundingClientRect(), q = R.width / root2.offsetWidth || 1, r = el.getBoundingClientRect();
+    return { x: (r.left - R.left) / q, y: (r.top - R.top) / q, w: r.width / q, h: r.height / q };
+  }
+  let tourRaf = 0;
   function tour(n) {
-    const I = tourIcons(), mark = `<img src="brand/mark-lime-hd.png" alt="" draggable="false">`;
+    cancelAnimationFrame(tourRaf);
+    const cage = relRect(root2.querySelector('.bv2-cage')), band = relRect(root2.querySelector('.bv2-band'));
+    const y0 = cage.y - 6, y1 = band.y + band.h + 4;
     const scenes = [
-      `<div class="bvt s1"><svg viewBox="0 0 320 176" preserveAspectRatio="none"><path id="bvt-a" class="ln" d="M64 88 C 110 88, 120 43, 160 43"/><path id="bvt-b" class="ln ice" d="M64 88 C 130 120, 190 120, 256 88"/></svg>
-        <div class="ic ph">${I.b[0]}</div><div class="nd">${mark}</div><div class="gl">${sv('globe')}</div>
-        <i class="dot v" style="offset-path: path('M64 88 C 110 88, 120 43, 160 43')"></i><i class="dot d" style="offset-path: path('M64 88 C 130 120, 190 120, 256 88'); animation-delay: -1.2s"></i>
-        <span class="lb" style="left:calc(50% - 22px);top:74px">VPN</span><span class="lb" style="right:14px;top:114px">Напрямую</span></div>`,
-      `<div class="bvt s2"><div class="cg"></div><svg viewBox="0 0 320 176" preserveAspectRatio="none"><path class="ln" d="M82 124 C 82 112, 160 122, 160 110"/><path class="ln m" d="M160 124 L160 110"/><path class="ln" d="M238 124 C 238 112, 160 122, 160 110"/></svg>
-        <div class="nd">${mark}</div><div class="ic b1">${I.b[1]}</div><div class="ic mv">${I.b[0]}</div><div class="ic b3">${I.b[2]}</div><i class="spk"></i><i class="fg"></i><span class="up">${sv('chev')}</span></div>`,
-      `<div class="bvt s3"><div class="cg"></div><div class="ic p1">${I.p[0]}</div><div class="ic p2">${I.p[1]}</div><div class="ic p3">${I.p[2]}</div><i class="tap"></i></div>`,
+      () => miniShot(y0, y1, 250),
+      () => {   // палец берёт значок с ленты и уносит в тюрьму; связь натягивается и рвётся над решёткой
+        const m = miniShot(y0, y1, 250), c = m.c;
+        const its = [...root2.querySelectorAll('.bv2-it')].map(e => ({ e, r: relRect(e) })).filter(o => o.r.x > 30 && o.r.x + o.r.w < root2.offsetWidth - 30);
+        const pick = its.sort((p, q) => Math.abs(p.r.x + 40 - root2.offsetWidth / 2) - Math.abs(q.r.x + 40 - root2.offsetWidth / 2))[0];
+        if (!pick) return m;
+        const it = L2.lane.get(pick.e.dataset.k), li = it ? [...root2.querySelectorAll('.g-ln path')].indexOf(it.line) : -1;
+        const cIt = c.querySelector(`.bv2-it[data-k="${CSS.escape(pick.e.dataset.k)}"]`); if (cIt) cIt.style.visibility = 'hidden';
+        if (li >= 0) { const pth = c.querySelectorAll('.g-ln path')[li]; pth && pth.remove(); }
+        const node = relRect(root2.querySelector('.bv2-node')), nx = node.x + node.w / 2, ny = node.y + node.h - 4;
+        const gh = document.createElement('div'); gh.className = 'bvt-gh'; gh.innerHTML = pick.e.innerHTML; c.appendChild(gh);
+        const fg = document.createElement('i'); fg.className = 'bvt-fg'; c.appendChild(fg);
+        const ns = 'http://www.w3.org/2000/svg', ln = document.createElementNS(ns, 'path'); ln.setAttribute('class', 'ln tau'); c.querySelector('.g-ln').appendChild(ln);
+        const sp = document.createElementNS(ns, 'circle'); sp.setAttribute('fill', 'none'); sp.setAttribute('stroke', 'rgb(214,226,255)'); sp.setAttribute('stroke-width', '2'); c.querySelector('.g-brk').appendChild(sp);
+        const cg = c.querySelector('.bv2-cage');
+        const sx = pick.r.x, sy = pick.r.y, ex = cage.x + cage.w / 2 - 40, ey = cage.y + cage.h * .55 - 36;
+        const t0 = performance.now(), P = 3600, ez = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+        const step = now => {
+          if (!m.box.isConnected) return;
+          const t = ((now - t0) % P) / P;
+          const mv = ez(Math.max(0, Math.min(1, (t - .14) / .42)));   // 14–56 % — несём
+          const x = sx + (ex - sx) * mv, y = sy + (ey - sy) * mv, held = t > .1 && t < .64, gone = t >= .64;
+          const sc = gone ? Math.max(.4, 1 - (t - .64) * 4) : (held ? 1.06 : 1);
+          gh.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) scale(${sc.toFixed(3)})`;
+          gh.style.opacity = gone ? Math.max(0, 1 - (t - .64) * 5).toFixed(3) : (t < .02 ? '0' : '1');
+          fg.style.transform = `translate3d(${(x + 40).toFixed(1)}px,${(y + 34).toFixed(1)}px,0)`;
+          fg.style.opacity = t < .06 ? (t / .06).toFixed(2) : (t < .62 ? '1' : Math.max(0, 1 - (t - .62) * 8).toFixed(2));
+          cg.classList.toggle('over', t > .5 && t < .66);
+          if (!gone && t > .02) { const lx = x + 40, ly = y + 6, dy = ly - ny; ln.setAttribute('d', `M${lx} ${ly}C${lx} ${ly - dy * .5} ${nx} ${ny + dy * .5} ${nx} ${ny}`); ln.style.opacity = 1; }
+          else ln.style.opacity = 0;
+          const bt = (t - .64) / .2;   // вспышка разрыва
+          if (bt > 0 && bt < 1) { sp.setAttribute('cx', ex + 40); sp.setAttribute('cy', (ey + 6 + ny) / 2); sp.setAttribute('r', 3 + bt * 22); sp.style.opacity = 1 - bt; } else sp.style.opacity = 0;
+          if (cIt) cIt.style.visibility = t > .9 ? 'visible' : 'hidden';
+          if (cIt) cIt.style.opacity = t > .9 ? ((t - .9) * 10).toFixed(2) : '0';
+          tourRaf = requestAnimationFrame(step);
+        };
+        tourRaf = requestAnimationFrame(step);
+        return m;
+      },
+      () => {   // тюрьма крупно: узники бродят, касание по заголовку открывает
+        const m = miniShot(cage.y - 6, cage.y + cage.h + 6, 190);
+        const ch = relRect(root2.querySelector('.bv2-ch .chev'));
+        const tp = document.createElement('i'); tp.className = 'bvt-tap'; tp.style.left = (ch.x + ch.w / 2) + 'px'; tp.style.top = (ch.y + ch.h / 2) + 'px'; m.c.appendChild(tp);
+        return m;
+      },
     ];
     const T = [
-      ['Без VPN', 'VPN включён, но часть сайтов и приложений можно пустить напрямую — например, банки и российские сервисы. Они работают быстрее и не ругаются на VPN.'],
+      ['Без VPN', 'Здесь видно, что идёт через VPN, а что — через обычный интернет. Банки и российские сервисы лучше пускать напрямую: они работают быстрее и не ругаются на VPN.'],
       ['Убрать из VPN', 'Внизу — то, что сейчас идёт через VPN. Если что-то из этого VPN не нужно, перетащите значок наверх.'],
       ['Через обычный интернет', 'Наверху — то, что идёт напрямую, даже когда VPN включён. Нажмите, чтобы посмотреть или вернуть в VPN.'],
     ];
     const last = n === scenes.length - 1;
-    sheet(`<div class="bvt-in">${scenes[n]}<div class="bvt-dots">${scenes.map((x, i) => `<i class="${i === n ? 'on' : ''}"></i>`).join('')}</div>
+    sheet(`<div class="bvt-in"><div class="bvt-sc"></div><div class="bvt-dots">${scenes.map((x, i) => `<i class="${i === n ? 'on' : ''}"></i>`).join('')}</div>
       <h2>${T[n][0]}</h2><p class="bvt-txt">${T[n][1]}</p>
       <div class="sh-foot"><button class="pill" data-bvt="${last ? 'ok' : n + 1}">${last ? 'Понял' : 'Далее'}</button></div></div>`);
+    const holder = document.querySelector('#sheet .bvt-sc'); if (holder) holder.appendChild(scenes[n]().box);
     const b = document.querySelector('#sheet [data-bvt]');
     b && b.addEventListener('click', ev => {
       ev.stopPropagation(); hapticSel();
-      if (b.dataset.bvt === 'ok') { try { localStorage.setItem('bvTour', '1'); } catch (e) { /* нет */ } sheetClose(); }
+      if (b.dataset.bvt === 'ok') { cancelAnimationFrame(tourRaf); try { localStorage.setItem('bvTour', '1'); } catch (e) { /* нет */ } sheetClose(); }
       else tour(+b.dataset.bvt);
     });
   }
