@@ -742,7 +742,7 @@
 .bv2-ghost.fly { transition: transform .5s var(--ease), opacity .5s; }
 .bv2-ghost .bv-nm { opacity: 0; }
 /* обучение: три шага в шторке, в каждом — маленькая живая сцена */
-.bvt { position: relative; height: 176px; margin: 4px 0 16px; border-radius: 22px; overflow: hidden;
+.bvt { position: relative; width: 320px; max-width: 100%; height: 176px; margin: 4px auto 16px; border-radius: 22px; overflow: hidden;
   background: radial-gradient(120% 90% at 50% 0%, rgba(150,200,255,.06), transparent 60%), #0b0b0e; box-shadow: inset 0 0 0 1px rgba(255,255,255,.05); }
 .bvt .ic { position: absolute; width: 40px; height: 40px; border-radius: 13px; display: grid; place-items: center; overflow: hidden; background: #1c1c21; }
 .bvt .ic .bv-lg { width: 40px; height: 40px; border-radius: 13px; font-size: 15px; }
@@ -770,17 +770,18 @@
 @keyframes bvt-run { from { offset-distance: 0%; opacity: 0; } 12% { opacity: 1; } 88% { opacity: 1; } to { offset-distance: 100%; opacity: 0; } }
 /* шаг 2: значок с ленты поднимается в тюрьму, связь рвётся над ней */
 .bvt.s2 .band { position: absolute; left: 0; right: 0; bottom: 14px; height: 52px; }
-.bvt.s2 .ic.b1 { left: calc(50% - 98px); bottom: 20px; } .bvt.s2 .ic.b3 { left: calc(50% + 58px); bottom: 20px; }
-.bvt.s2 .ic.mv { left: calc(50% - 20px); bottom: 20px; animation: bvt-lift 3.2s var(--ease) infinite; z-index: 2; }
-.bvt.s2 .fg { position: absolute; left: calc(50% - 4px); bottom: 14px; width: 26px; height: 26px; border-radius: 50%; z-index: 3;
+.bvt.s2 .ic.b1 { left: 62px; bottom: 12px; } .bvt.s2 .ic.b3 { left: 218px; bottom: 12px; }
+.bvt.s2 .ic.mv { left: 140px; bottom: 12px; animation: bvt-lift 3.2s var(--ease) infinite; z-index: 3; }
+.bvt.s2 .nd { left: 146px; top: 82px; width: 28px; height: 28px; z-index: 2; } .bvt.s2 .nd img { width: 17px; height: 17px; }
+.bvt.s2 .fg { position: absolute; left: 156px; bottom: 6px; width: 26px; height: 26px; border-radius: 50%; z-index: 3;
   background: rgba(255,255,255,.18); box-shadow: 0 0 0 1.5px rgba(255,255,255,.5); animation: bvt-finger 3.2s var(--ease) infinite; }
-@keyframes bvt-lift { 0%, 14% { transform: none; } 52%, 64% { transform: translateY(-96px) scale(1.06); } 74% { transform: translateY(-96px) scale(.82); opacity: .9; } 86%, 100% { transform: translateY(-96px) scale(.82); opacity: 0; } }
-@keyframes bvt-finger { 0% { opacity: 0; transform: scale(1.3); } 10% { opacity: 1; transform: none; } 52%, 62% { opacity: 1; transform: translateY(-96px); } 70%, 100% { opacity: 0; transform: translateY(-96px) scale(1.2); } }
+@keyframes bvt-lift { 0%, 14% { transform: none; } 52%, 64% { transform: translateY(-106px) scale(1.06); } 74% { transform: translateY(-106px) scale(.82); opacity: .9; } 86%, 100% { transform: translateY(-106px) scale(.82); opacity: 0; } }
+@keyframes bvt-finger { 0% { opacity: 0; transform: scale(1.3); } 10% { opacity: 1; transform: none; } 52%, 62% { opacity: 1; transform: translateY(-106px); } 70%, 100% { opacity: 0; transform: translateY(-106px) scale(1.2); } }
 .bvt.s2 .ln.m { animation: bv2-flow .9s linear infinite, bvt-cut 3.2s linear infinite; }
 @keyframes bvt-cut { 0%, 62% { opacity: .9; } 66%, 92% { opacity: 0; } 100% { opacity: .9; } }
-.bvt.s2 .spk { position: absolute; left: calc(50% - 14px); top: 56px; width: 28px; height: 28px; border-radius: 50%; box-shadow: 0 0 0 1.5px rgb(214,226,255); opacity: 0; animation: bvt-spark 3.2s ease-out infinite; }
+.bvt.s2 .spk { position: absolute; left: 146px; top: 46px; width: 28px; height: 28px; border-radius: 50%; box-shadow: 0 0 0 1.5px rgb(214,226,255); opacity: 0; animation: bvt-spark 3.2s ease-out infinite; }
 @keyframes bvt-spark { 0%, 63% { opacity: 0; transform: scale(.2); } 66% { opacity: 1; } 80%, 100% { opacity: 0; transform: scale(1.4); } }
-.bvt.s2 .up { position: absolute; right: 22px; top: 92px; color: var(--dim); animation: bvt-up 1.6s ease-in-out infinite; }
+.bvt.s2 .up { position: absolute; right: 22px; top: 84px; color: var(--dim); animation: bvt-up 1.6s ease-in-out infinite; }
 .bvt.s2 .up svg { position: static; width: 20px; height: 20px; transform: rotate(-90deg); }
 @keyframes bvt-up { 50% { transform: translateY(-6px); } }
 /* шаг 3: тюрьма крупно, узники бродят, касание открывает */
@@ -851,8 +852,8 @@
         <div class="ic ph">${I.b[0]}</div><div class="nd">${mark}</div><div class="gl">${sv('globe')}</div>
         <i class="dot v" style="offset-path: path('M64 88 C 110 88, 120 43, 160 43')"></i><i class="dot d" style="offset-path: path('M64 88 C 130 120, 190 120, 256 88'); animation-delay: -1.2s"></i>
         <span class="lb" style="left:calc(50% - 22px);top:74px">VPN</span><span class="lb" style="right:14px;top:114px">Напрямую</span></div>`,
-      `<div class="bvt s2"><div class="cg"></div><svg viewBox="0 0 320 176" preserveAspectRatio="none"><path class="ln" d="M62 122 C 62 104, 160 112, 160 98"/><path class="ln m" d="M160 122 L160 98"/><path class="ln" d="M258 122 C 258 104, 160 112, 160 98"/></svg>
-        <div class="ic b1">${I.b[1]}</div><div class="ic mv">${I.b[0]}</div><div class="ic b3">${I.b[2]}</div><i class="spk"></i><i class="fg"></i><span class="up">${sv('chev')}</span></div>`,
+      `<div class="bvt s2"><div class="cg"></div><svg viewBox="0 0 320 176" preserveAspectRatio="none"><path class="ln" d="M82 124 C 82 112, 160 122, 160 110"/><path class="ln m" d="M160 124 L160 110"/><path class="ln" d="M238 124 C 238 112, 160 122, 160 110"/></svg>
+        <div class="nd">${mark}</div><div class="ic b1">${I.b[1]}</div><div class="ic mv">${I.b[0]}</div><div class="ic b3">${I.b[2]}</div><i class="spk"></i><i class="fg"></i><span class="up">${sv('chev')}</span></div>`,
       `<div class="bvt s3"><div class="cg"></div><div class="ic p1">${I.p[0]}</div><div class="ic p2">${I.p[1]}</div><div class="ic p3">${I.p[2]}</div><i class="tap"></i></div>`,
     ];
     const T = [
