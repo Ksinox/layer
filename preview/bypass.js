@@ -207,6 +207,11 @@
   // что именно внесли в список для соединения (анализ находит и поддомены) — «Запускать через VPN» убирает ровно это
   const addedGet = k => { try { return (JSON.parse(localStorage.getItem('bvAdded') || '{}')[k]) || []; } catch (e) { return []; } };
   const addedSet = (k, hs) => { try { const o = JSON.parse(localStorage.getItem('bvAdded') || '{}'); if (hs && hs.length) o[k] = hs; else delete o[k]; localStorage.setItem('bvAdded', JSON.stringify(o)); } catch (e) { /* нет */ } };
+  // Android исключает из VPN только приложения со значком (список «Приложения без VPN»); фоновую службу без значка
+  // вернуть потом нечем — её пускаем мимо VPN по адресам сайтов, как на Windows
+  let shownAt = 0, shownSet = new Set();
+  const shownPk = () => { if (Date.now() - shownAt > 6e4) { shownAt = Date.now(); shownSet = new Set(((typeof appJ === 'function' ? appJ('apps', []) : []) || []).map(a => a.p)); } return shownSet; };
+  const wholeApp = s => s.type === 'app' && !WIN && !!s.pkg && shownPk().has(s.pkg);
   const exRead = () => { BV.ex = new Set((typeof appJ === 'function' ? appJ('getExcluded', []) : []) || []); };
 
   // соединения → сервисы. Браузер — по сайтам (каждый сайт своей плиткой), остальные приложения — целиком
@@ -410,7 +415,7 @@
   // ---------------- перевести «Без VPN» / обратно ----------------
   async function put(key) {
     const s = BV.svc.get(key); if (!s || BV.busy.has(key)) return;
-    if (s.type === 'app' && !WIN && s.pkg) {   // приложение целиком — мгновенно, на самом телефоне
+    if (wholeApp(s)) {   // приложение целиком — мгновенно, на самом телефоне
       exRead(); BV.ex.add(s.pkg); nat('setExcluded', JSON.stringify([...BV.ex]));
       BV.moved.set(key, Date.now()); saveMoved(); haptic('ok'); toast(s.name + ' — без VPN', 'check'); paint(); return;
     }
@@ -436,7 +441,7 @@
     const s = BV.svc.get(key); if (!s) return;
     const wasMoved = BV.moved.has(key);
     BV.moved.delete(key); saveMoved();
-    if (s.type === 'app' && !WIN && s.pkg) { exRead(); BV.ex.delete(s.pkg); nat('setExcluded', JSON.stringify([...BV.ex])); haptic('ok'); toast(s.name + ' — через VPN', 'shield'); paint(); return; }
+    if (wholeApp(s)) { exRead(); BV.ex.delete(s.pkg); nat('setExcluded', JSON.stringify([...BV.ex])); haptic('ok'); toast(s.name + ' — через VPN', 'shield'); paint(); return; }
     const bases = new Set([...s.hosts].map(baseOf));
     const hosts = ((BV.mine && BV.mine.mine) || []).map(e => e.host).filter(h => bases.has(baseOf(h)));
     // у админа добавленное уходит в общий список, в «своём» его нет: убираем ровно то, что вносили (с поддоменами)
@@ -938,7 +943,7 @@
     if (!(d.over || d.sy - d.cy > 110)) return back2();   // не донесли — вернуть на ленту
     const { k, gh, it } = d, s = BV.svc.get(k);
     // пустить мимо VPN можно только то, у чего есть адрес сайта (или приложение целиком на телефоне)
-    if (!s || !((s.type === 'app' && !WIN && s.pkg) || (s.hosts && s.hosts.size))) {
+    if (!s || !(wholeApp(s) || (s.hosts && s.hosts.size))) {
       back2(); haptic('err'); toast('У этого соединения нет адреса сайта — его нельзя пустить мимо VPN', 'info'); return;
     }
     L2.drag = null;
