@@ -62,7 +62,7 @@
     const st = cState(); return ['ok', 'credit', 'grace'].includes(st) ? 'on' : 'off';   // в браузере VPN — в AmneziaVPN: «включён», пока подписка работает
   }
   function stText(s) {
-    if (APP && appVpnOk()) { const a = appSt(); return s === 'on' ? a.tx : s === 'connecting' ? 'Подключение…' : S.vpn && S.vpn.state === 'error' ? 'Не удалось подключиться' : 'Выключен'; }
+    if (APP && appVpnOk()) { const a = appSt(); return s === 'on' ? a.tx : s === 'connecting' ? 'Подключение…' : S.vpn && S.vpn.state === 'error' ? `<em class="k-er">${appErr()}</em>` : 'Выключен'; }
     if (isAdm()) return 'VPN — в приложении';
     const st = cState(), sub = S.me.sub;
     if (st === 'credit') return 'Проверяем оплату';
@@ -175,7 +175,8 @@
     const stEl = $('.k-st', scr), act = $('.k-act', scr);
     if (stEl) { const t = stText(s), cur = stEl.querySelector('span:not(.out)');
       if (!cur || cur.innerHTML !== t) {
-        if (cur && vsPrev !== s) { cur.classList.add('out'); setTimeout(() => cur.remove(), 500); const n = document.createElement('span'); n.className = 'in'; n.innerHTML = t; stEl.appendChild(n); requestAnimationFrame(() => requestAnimationFrame(() => n.classList.remove('in'))); }
+        const erFlip = cur && !!cur.querySelector('.k-er') !== t.includes('k-er');   // «Выключен» ↔ причина ошибки — тоже прокруткой
+        if (cur && (vsPrev !== s || erFlip)) { cur.classList.add('out'); setTimeout(() => cur.remove(), 500); const n = document.createElement('span'); n.className = 'in'; n.innerHTML = t; stEl.appendChild(n); requestAnimationFrame(() => requestAnimationFrame(() => n.classList.remove('in'))); }
         else if (cur) cur.innerHTML = t; else stEl.innerHTML = `<span>${t}</span>`;
       } }
     if (act) { const b = act.querySelector('.k-bt'); if (b && APP && appVpnOk()) b.textContent = BTN[s]; }

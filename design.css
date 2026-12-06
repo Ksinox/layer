@@ -77,9 +77,11 @@ svg.k-r { position: absolute; inset: -30px; width: 312px; height: 312px; transfo
 [data-vs=on] .k-bead { border-color: var(--accent); box-shadow: 0 0 16px rgba(var(--glow), .45); }
 [data-vs=connecting] .k-bead { border-color: rgba(var(--amber), .6); }
 .k-below { margin-top: 30px; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 16px; position: relative; z-index: 1; }
-.k-st { position: relative; height: 24px; width: 100%; overflow: hidden; font-size: 15px; font-weight: 650; text-align: center; }
-.k-st > span { position: absolute; left: 0; right: 0; top: 0; transition: transform .5s var(--ease), opacity .35s; }
-.k-st > span.out { transform: translateY(-110%); opacity: 0; }
+.k-st { position: relative; min-height: 24px; width: 100%; overflow: hidden; font-size: 15px; font-weight: 650; line-height: 24px; text-align: center; }
+/* текущая надпись — в потоке (длинная причина ошибки переносится, строка растёт), уходящая — поверх и уезжает вверх */
+.k-st > span { display: block; transition: transform .5s var(--ease), opacity .35s; }
+.k-st > span.out { position: absolute; left: 0; right: 0; top: 0; transform: translateY(-110%); opacity: 0; }
+.k-st .k-er { display: block; font-style: normal; font-size: 14px; line-height: 20px; padding: 2px 22px; color: #ff8a94; text-wrap: balance; }
 .k-st > span.in { transform: translateY(110%); opacity: 0; }
 .k-act { min-height: 54px; display: flex; justify-content: center; width: 100%; }
 .k-btn { width: 236px; height: 54px; border-radius: 999px; font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden;

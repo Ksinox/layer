@@ -153,7 +153,17 @@
 .bv-lr .tx small { font-size: 12.5px; color: var(--faint); }
 .bv-lr .rm { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: var(--faint); background: none; border: 0; }
 .bv-addf { display: flex; gap: 10px; align-items: center; margin: 4px 0 6px; }
-.bv-addf .field { flex: 1; margin: 0; }`;
+.bv-addf .field { flex: 1; margin: 0; }
+.bv-imp { display: flex; flex-direction: column; align-items: center; text-align: center; padding-top: 6px; }
+.bv-amz { width: 64px; height: 64px; border-radius: 22px; display: grid; place-items: center; color: var(--lime, #b8f33c);
+  background: radial-gradient(circle at 50% 30%, rgba(184,243,60,.16), rgba(184,243,60,.04)); box-shadow: inset 0 0 0 1px rgba(184,243,60,.22);
+  animation: bv-amz 2.6s ease-in-out infinite; }
+.bv-amz svg { width: 30px; height: 30px; }
+@keyframes bv-amz { 50% { box-shadow: inset 0 0 0 1px rgba(184,243,60,.4), 0 0 26px rgba(184,243,60,.18); } }
+.bv-imp h2 { margin: 14px 0 2px; }
+.bv-impn b { display: block; font-size: 46px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1.15; margin: 4px 0 18px; }
+.bv-imp .cta-wrap { display: flex; gap: 10px; align-items: center; width: 100%; }
+.bv-imp .cta-wrap .pill { flex: 1; }`;
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 
   // ---------------- значки ----------------
@@ -173,6 +183,8 @@
     swap: '<path d="M7 4 3.5 7.5 7 11"/><path d="M3.5 7.5h13"/><path d="m17 13 3.5 3.5L17 20"/><path d="M20.5 16.5h-13"/>',
     chev: '<path d="m9.5 6 6 6-6 6"/>',
     power: '<path d="M12 3.5v8"/><path d="M6.5 6.8a8 8 0 1 0 11 0"/>',
+    imp: '<path d="M12 4v10"/><path d="m8 10 4 4 4-4"/><path d="M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15"/>',
+    file: '<path d="M14 3.5H7.5A2 2 0 0 0 5.5 5.5v13a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8z"/><path d="M14 3.5V8h4.5"/>',
   };
   const sv = k => `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[k]}</svg>`;
   if (typeof P === 'object') P.split = I.split;   // значок раздельного туннелирования везде: один поток расходится на два
@@ -594,7 +606,8 @@
   function pgMine(el) {
     const list = mineServices();
     const nav = el.closest('.screen') && el.closest('.screen').querySelector('.nav > span');
-    if (nav) nav.outerHTML = `<button class="round" data-act="bv-add" aria-label="Добавить сайт">${sv('plus')}</button>`;
+    if (nav) nav.outerHTML = `<div class="nav-r"><button class="round" data-act="bv-imp" aria-label="Перенести из AmneziaVPN">${sv('imp')}</button>
+      <button class="round" data-act="bv-add" aria-label="Добавить сайт">${sv('plus')}</button></div>`;
     const row = (x, i) => {
       const s = { name: x.name, label: x.label || x.name, type: x.type, pkg: x.pkg, hosts: new Set(x.hosts) };
       return `<div class="bv-lr st-in" style="animation-delay:${Math.min(i, 12) * 26}ms">${logo(s)}<div class="tx"><b>${esc(x.name)}</b><small>${x.type === 'app' ? 'Приложение' : esc(x.hosts.length > 1 ? addrN(x.hosts.length) : x.type === 'ip' ? x.label : x.label)}</small></div>
@@ -602,6 +615,61 @@
     };
     el.innerHTML = `<h1 class="large">Мой список</h1>${list.length ? list.map(row).join('') : `<div class="cn-empty">${sv('split')}</div>`}`;
     if (!BV.mine) loadMine().then(() => { if (el.isConnected) pgMine(el); });
+  }
+
+  // ---------------- перенос своего списка из AmneziaVPN ----------------
+  // Windows: окно само читает «мимо VPN» установленной Amnezia (одно нажатие). Остальные (и Windows без Amnezia) — файл
+  // её «Экспорта» (JSON) или список строк. Всё ложится в свой список аккаунта — на других устройствах он тот же
+  let impItems = null;
+  function impFile() {
+    let f = document.getElementById('bv-impf');
+    if (!f) {
+      f = document.createElement('input'); f.type = 'file'; f.id = 'bv-impf'; f.hidden = true; f.accept = '.json,.txt,application/json,text/plain';
+      f.addEventListener('change', async () => {
+        const x = f.files[0]; f.value = ''; if (!x) return;
+        if (x.size > 5 << 20) return fail(new Error('Файл больше 5 МБ'));
+        const fd = new FormData(); fd.append('file', x, x.name);
+        await impSend(fd);
+      });
+      document.body.appendChild(f);
+    }
+    f.click();
+  }
+  const roll = (el, to) => {   // число набегает
+    const t0 = performance.now(), D = 900;
+    const st = now => { if (!el.isConnected) return; const k = Math.min(1, (now - t0) / D), e = 1 - Math.pow(1 - k, 3); el.textContent = Math.round(to * e).toLocaleString('ru-RU'); if (k < 1) requestAnimationFrame(st); };
+    requestAnimationFrame(st);
+  };
+  function impSheet() {
+    if (!(WIN && typeof NATIVE.amnezia === 'function')) return impFile();
+    sheet(`<div class="bv-imp"><div class="bv-amz">${sv('imp')}</div><h2>AmneziaVPN</h2><div class="bv-impn"><b>…</b></div>
+      <div class="cta-wrap"><button class="pill" data-act="bv-impgo" disabled>${sv('imp')}<span>Перенести</span></button>
+      <button class="round" data-act="bv-impfile" aria-label="Из файла">${sv('file')}</button></div></div>`);
+    let done = false;
+    const on = e => {
+      done = true; document.removeEventListener('layer-amz', on);
+      const d = e.detail || {}, list = (d.sites || []).filter(x => x && x.hostname);
+      const box = document.querySelector('#sheet .bv-imp'); if (!box) return;
+      if (!list.length) { sheetClose(); return impFile(); }   // Amnezia здесь нет или список пуст — сразу файл
+      impItems = list;
+      roll(box.querySelector('.bv-impn b'), list.length);
+      box.querySelector('[data-act="bv-impgo"]').disabled = false;
+    };
+    document.addEventListener('layer-amz', on);
+    nat('amnezia');
+    setTimeout(() => { if (!done) { document.removeEventListener('layer-amz', on); const b = document.querySelector('#sheet .bv-imp'); if (b) { sheetClose(); impFile(); } } }, 6000);
+  }
+  async function impSend(body, btn) {
+    if (btn) { btn.disabled = true; btn.classList.add('busy'); }
+    try {
+      const r = await api('/api/sites/import', { body });
+      haptic('ok'); sheetClose();
+      toast(r.added ? `Перенесено ${r.added.toLocaleString('ru-RU')}` : (r.dup_ours || r.dup_mine) ? 'Всё это уже есть в списке' : 'Нечего переносить', r.added ? 'check' : 'info');
+      if (r.added || r.dup_ours) { nat('sitesChanged'); BV.mine = await api('/api/sites'); }
+      const t = S.stack[S.stack.length - 1]; if (t && t.render === pgMine) pgMine(t.el.querySelector('.pg'));
+      paint();
+    } catch (e) { fail(e); }
+    if (btn && btn.isConnected) { btn.disabled = false; btn.classList.remove('busy'); }
   }
 
   // добавить сайт руками: адрес → сервер находит адреса сервиса → сразу «Без VPN»
@@ -623,6 +691,9 @@
     },
     'bv-on': () => { haptic('medium'); nat('connect'); },
     'bv-add': () => addSheet(),
+    'bv-imp': () => impSheet(),
+    'bv-impfile': () => { sheetClose(); impFile(); },
+    'bv-impgo': b => impItems && impSend({ items: impItems }, b),
     'bv-addgo': async b => {
       const v = (($('#bv-host') || {}).value || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
       if (!v) return;
