@@ -1,7 +1,7 @@
 {
- "ver": "0.1.10",
- "url": "https://ksinox.github.io/layer/win/LayerTeam-0.1.10.exe",
- "sha256": "439f13a37ec18d7ca816c5fe5aaf0c62436b2f103b8956f023ae2e3064cb7399",
- "sig": "Jzxp68e+wJYh1IOYZrZAUjORU9asLZgG9V2DLgN1tTwfUMezY76PUjNlolgWQKrIWyDyK+nwAQKiW1D8Ll027Q==",
- "size": 9652736
+ "ver": "0.1.11",
+ "url": "https://ksinox.github.io/layer/win/LayerTeam-0.1.11.exe",
+ "sha256": "2478e45b85614a3b6a39330bc04dfafbd093d638e21a567341335f4163e1ca14",
+ "sig": "2VcaBnU4pf1xMPaUaStvVcLgO689A+XNF10lBd8ZsW22bJGhtU/rwLTxveNU8bNwbxBLQ44Rzk6Qb1mqp4lGtw==",
+ "size": 9653248
 }
