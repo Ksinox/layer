@@ -424,6 +424,10 @@
     });
   });
 
+  // внешние IPv4 соединения (без локальных, служебных и адреса нашего сервера)
+  const pubIPs = s => [...(s.ips || [])].filter(ip => /^\d+\.\d+\.\d+\.\d+$/.test(ip)
+    && !/^(10\.|127\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|22[4-9]\.|2[3-5]\d\.)/.test(ip));
+
   // ---------------- перевести «Без VPN» / обратно ----------------
   async function put(key) {
     const s = BV.svc.get(key); if (!s || BV.busy.has(key)) return;
@@ -431,8 +435,10 @@
       exRead(); BV.ex.add(s.pkg); nat('setExcluded', JSON.stringify([...BV.ex]));
       BV.moved.set(key, Date.now()); saveMoved(); haptic('ok'); toast(s.name + ' — без VPN', 'check'); paint(); return;
     }
-    const hosts = [...s.hosts], targets = [...new Set(hosts.map(baseOf))].slice(0, 10);
-    if (!targets.length) { toast('У этого соединения нет адреса сайта', 'info'); return; }
+    const hosts = [...s.hosts];
+    // программа ходит по голым адресам (Windows: имя сайта не узнать, как у saby) — пускаем мимо VPN её адреса
+    const targets = hosts.length ? [...new Set(hosts.map(baseOf))].slice(0, 10) : pubIPs(s).slice(0, 10);
+    if (!targets.length) { toast('У этого соединения нет адреса', 'info'); return; }
     BV.busy.add(key); BV.moved.set(key, Date.now()); saveMoved(); paint();
     try {
       const r = await api('/api/sites/analyze', { body: { targets, hosts } });
@@ -1186,8 +1192,8 @@
     if (!(d.over || d.sy - d.cy > 110)) return back2();   // не донесли — вернуть на ленту
     const { k, gh, it } = d, s = BV.svc.get(k);
     // пустить мимо VPN можно только то, у чего есть адрес сайта (или приложение целиком на телефоне)
-    if (!s || !(wholeApp(s) || (s.hosts && s.hosts.size))) {
-      back2(); haptic('err'); toast('У этого соединения нет адреса сайта — его нельзя пустить мимо VPN', 'info'); return;
+    if (!s || !(wholeApp(s) || (s.hosts && s.hosts.size) || pubIPs(s).length)) {
+      back2(); haptic('err'); toast('У этого соединения нет адреса — его нельзя пустить мимо VPN', 'info'); return;
     }
     L2.drag = null;
     root2.querySelector('.bv2-cage').classList.remove('over');
