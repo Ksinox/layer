@@ -137,14 +137,14 @@
         <div class="k-below"><div class="k-st"><span>${stText(s)}</span></div><div class="k-act">${btnHtml(s)}</div></div>
         ${adm ? '' : alertCard(st)}
       </div>
-      ${!adm ? peekHtml(st) : ''}</div>`;
+      ${peekHtml(st)}</div>`;
     // дуга и кружок с днями едут от нуля к своему месту
     requestAnimationFrame(() => requestAnimationFrame(() => {
       el.querySelectorAll('.k-arc,.k-arcg').forEach(c => { c.style.strokeDashoffset = c.dataset.off; });
       const b = el.querySelector('.k-bead'); if (b) { const th = +b.dataset.f * 2 * Math.PI; b.style.left = (126 + 120 * Math.sin(th)) + 'px'; b.style.top = (126 - 120 * Math.cos(th)) + 'px'; }
     }));
     peekWire(el);
-    if (!adm && st === 'ok' && !REDUCED) setTimeout(gxWarm, 700);
+    if (st === 'ok' && !REDUCED) setTimeout(gxWarm, 700);
   }
   /* ---------- «Подарить другу» на главном: выезжает в хороший момент (VPN работает), скрывается крестиком или смахиванием ---------- */
   const peekHidden = () => +LS.get('kPeekHide') > Date.now();

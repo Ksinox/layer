@@ -207,6 +207,11 @@
   // что именно внесли в список для соединения (анализ находит и поддомены) — «Запускать через VPN» убирает ровно это
   const addedGet = k => { try { return (JSON.parse(localStorage.getItem('bvAdded') || '{}')[k]) || []; } catch (e) { return []; } };
   const addedSet = (k, hs) => { try { const o = JSON.parse(localStorage.getItem('bvAdded') || '{}'); if (hs && hs.length) o[k] = hs; else delete o[k]; localStorage.setItem('bvAdded', JSON.stringify(o)); } catch (e) { /* нет */ } };
+  // Android исключает из VPN только приложения со значком (список «Приложения без VPN»); фоновую службу без значка
+  // вернуть потом нечем — её пускаем мимо VPN по адресам сайтов, как на Windows
+  let shownAt = 0, shownSet = new Set();
+  const shownPk = () => { if (Date.now() - shownAt > 6e4) { shownAt = Date.now(); shownSet = new Set(((typeof appJ === 'function' ? appJ('apps', []) : []) || []).map(a => a.p)); } return shownSet; };
+  const wholeApp = s => s.type === 'app' && !WIN && !!s.pkg && shownPk().has(s.pkg);
   const exRead = () => { BV.ex = new Set((typeof appJ === 'function' ? appJ('getExcluded', []) : []) || []); };
 
   // соединения → сервисы. Браузер — по сайтам (каждый сайт своей плиткой), остальные приложения — целиком
@@ -272,7 +277,7 @@
     if (b && WIN) { const d = nat('appIcon', b) || ''; return d ? `<span class="bv-ty br">${sv('globe')}<img src="${esc(d)}" alt=""></span>` : `<span class="bv-ty" data-ico="${esc(b)}">${sv('globe')}</span>`; }
     return `<span class="bv-ty">${sv('globe')}</span>`;
   }
-  const favSrv = d => (typeof SRV === 'function' ? SRV : (x => x))('/api/favicon?h=' + encodeURIComponent(d));
+  const favSrv = d => (typeof SRV === 'function' ? SRV : (x => x))('/api/favicon?h=' + encodeURIComponent(d) + '&v=2');
   const FAV_NEXT = "var n=+(this.dataset.f||0)+1;this.dataset.f=n;if(n===1)this.src='https://'+this.dataset.d+'/apple-touch-icon.png';else if(n===2)this.src='https://'+this.dataset.d+'/favicon.ico';else this.remove()";
   const tile = (s, o = {}) => `<div class="bv-t${s.bad && !inWell(s) ? ' bad' : ''}${o.team ? ' team' : ''}${BV.busy.has(s.key) ? ' busy' : ''}${o.cls ? ' ' + o.cls : ''}" data-k="${esc(s.key)}">
     ${o.team ? `<span class="bv-lk">${sv('lock')}</span>` : ''}${o.chk ? `<span class="bv-chk">${sv('check')}</span>` : ''}
@@ -410,7 +415,7 @@
   // ---------------- перевести «Без VPN» / обратно ----------------
   async function put(key) {
     const s = BV.svc.get(key); if (!s || BV.busy.has(key)) return;
-    if (s.type === 'app' && !WIN && s.pkg) {   // приложение целиком — мгновенно, на самом телефоне
+    if (wholeApp(s)) {   // приложение целиком — мгновенно, на самом телефоне
       exRead(); BV.ex.add(s.pkg); nat('setExcluded', JSON.stringify([...BV.ex]));
       BV.moved.set(key, Date.now()); saveMoved(); haptic('ok'); toast(s.name + ' — без VPN', 'check'); paint(); return;
     }
@@ -436,7 +441,7 @@
     const s = BV.svc.get(key); if (!s) return;
     const wasMoved = BV.moved.has(key);
     BV.moved.delete(key); saveMoved();
-    if (s.type === 'app' && !WIN && s.pkg) { exRead(); BV.ex.delete(s.pkg); nat('setExcluded', JSON.stringify([...BV.ex])); haptic('ok'); toast(s.name + ' — через VPN', 'shield'); paint(); return; }
+    if (wholeApp(s)) { exRead(); BV.ex.delete(s.pkg); nat('setExcluded', JSON.stringify([...BV.ex])); haptic('ok'); toast(s.name + ' — через VPN', 'shield'); paint(); return; }
     const bases = new Set([...s.hosts].map(baseOf));
     const hosts = ((BV.mine && BV.mine.mine) || []).map(e => e.host).filter(h => bases.has(baseOf(h)));
     // у админа добавленное уходит в общий список, в «своём» его нет: убираем ровно то, что вносили (с поддоменами)
@@ -685,7 +690,7 @@
 .bv2-pr .bv-lg { width: 38px; height: 38px; border-radius: 12px; font-size: 14px; filter: saturate(.7) brightness(.8); }
 .bv2-pr .bv-lg.site { border-radius: 50%; }
 .bv2-pr .bv-ty { display: none; }
-.bv2-mid { position: relative; flex: 1; min-height: 150px; display: flex; flex-direction: column; align-items: center; padding-top: 16px; }
+.bv2-mid { position: relative; flex: 1; min-height: 150px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding-bottom: 22px; }
 .bv2-node { position: relative; z-index: 2; width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; color: var(--accent);
   background: radial-gradient(circle at 50% 35%, #20260f, #0c0e07 72%); box-shadow: 0 0 0 1.5px rgba(184,243,60,.5), 0 0 36px rgba(184,243,60,.28); transition: color .4s, box-shadow .4s; }
 .bv2-node img { grid-area: 1 / 1; width: 46px; height: 46px; object-fit: contain; transition: opacity .4s; filter: drop-shadow(0 0 10px rgba(184,243,60,.35)); }
@@ -701,11 +706,18 @@
 @keyframes bv2-hit { 40% { transform: scale(1.08); } }
 .bv2-nl { position: relative; z-index: 2; margin-bottom: 12px; display: flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 700; }
 .bv2-nl .num { color: var(--dim); font-weight: 600; font-size: 14px; }
-.bv2-mid .round { position: absolute; right: 0; top: 40px; z-index: 2; }
+.bv2-mid .round { position: absolute; right: 0; top: calc(50% - 74px); z-index: 2; }
 .bv2.off .bv2-node { color: var(--dim); box-shadow: 0 0 0 1.5px rgba(255,255,255,.12); background: #111114; }
 .bv2.off .bv2-node::before, .bv2.off .bv2-node::after { display: none; }
 .bv2-band { position: relative; z-index: 2; flex: none; height: 116px; margin: 0 -16px 6px; overflow: hidden; touch-action: none;
   -webkit-mask: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
+.bv2-bar { display: none; position: relative; z-index: 2; flex: none; height: 14px; margin: -2px 26px 4px; cursor: grab; touch-action: none; }
+.bv2-bar::before { content: ""; position: absolute; left: 0; right: 0; top: 6px; height: 2px; border-radius: 2px; background: rgba(255,255,255,.07); }
+.bv2-bar i { position: absolute; top: 4px; left: 0; height: 6px; border-radius: 3px; background: rgba(var(--ice),.35); box-shadow: 0 0 10px rgba(var(--ice),.2);
+  transition: height .2s, top .2s, background .2s; will-change: transform; }
+.bv2-bar:hover i, .bv2-bar.on i { top: 3px; height: 8px; background: rgba(var(--ice),.6); }
+.bv2-bar.on { cursor: grabbing; }
+@media (hover: hover) and (pointer: fine) { .bv2-bar.has { display: block; } }
 .bv2-band::before { content: ""; position: absolute; left: 0; right: 0; top: 4px; bottom: 4px; border-radius: 26px; background: linear-gradient(180deg, rgba(255,255,255,.035), rgba(255,255,255,.015)); }
 .bv2-it { position: absolute; left: 0; top: 14px; width: 80px; display: flex; flex-direction: column; align-items: center; gap: 6px; will-change: transform, opacity; transition: opacity .45s; }
 .bv2-it .bv-lg { width: 60px; height: 60px; border-radius: 19px; font-size: 22px; transition: transform .2s var(--ease); }
@@ -728,10 +740,34 @@
 .bv2-ghost .bv-lg { width: 64px; height: 64px; border-radius: 20px; font-size: 23px; box-shadow: 0 18px 44px rgba(0,0,0,.65); }
 .bv2-ghost .bv-lg.site { border-radius: 50%; }
 .bv2-ghost.fly { transition: transform .5s var(--ease), opacity .5s; }
-.bv2-ghost .bv-nm { opacity: 0; }`;
+.bv2-ghost .bv-nm { opacity: 0; }
+/* обучение: в каждом шаге — уменьшенная копия настоящего экрана (тот же вид), поверх — показ действия */
+.bvt-mini { position: relative; width: 100%; overflow: hidden; border-radius: 22px; margin: 4px 0 16px; background: var(--bg, #070709);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); }
+.bvt-clone { position: absolute; left: 50%; top: 0; transform-origin: 0 0; pointer-events: none; }
+.bvt-clone .bv-bar, .bvt-clone .bv2-bar { visibility: hidden; }
+.bvt-fg { position: absolute; left: 0; top: 0; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; z-index: 70; pointer-events: none;
+  background: rgba(255,255,255,.2); box-shadow: 0 0 0 2px rgba(255,255,255,.65), 0 6px 18px rgba(0,0,0,.5); opacity: 0; }
+.bvt-gh { position: absolute; left: 0; top: 0; z-index: 65; width: 80px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.bvt-gh .bv-lg { width: 64px; height: 64px; border-radius: 20px; box-shadow: 0 18px 44px rgba(0,0,0,.65); }
+.bvt-gh .bv-lg.site { border-radius: 50%; }
+.bvt-gh .bv-nm { display: none; }
+.bvt-clone .bv2-pr .bv-lg { animation: bvt-drift 6s ease-in-out infinite; }
+.bvt-clone .bv2-pr:nth-child(2n) .bv-lg { animation-duration: 7.5s; animation-direction: reverse; }
+.bvt-clone .bv2-pr:nth-child(3n) .bv-lg { animation-duration: 5.2s; }
+@keyframes bvt-drift { 33% { transform: translate(10px, 7px); } 66% { transform: translate(-8px, 11px); } }
+.bvt-tap { position: absolute; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; z-index: 70; pointer-events: none;
+  box-shadow: 0 0 0 2.5px rgba(255,255,255,.7); animation: bvt-tap 2.2s ease-out infinite; }
+@keyframes bvt-tap { 0% { transform: scale(.35); opacity: 0; } 20% { opacity: 1; } 60%, 100% { transform: scale(1.5); opacity: 0; } }
+.bvt-dots { display: flex; justify-content: center; gap: 6px; margin: 2px 0 14px; }
+.bvt-dots i { width: 6px; height: 6px; border-radius: 3px; background: var(--surface-3); transition: width .35s var(--ease), background .35s; }
+.bvt-dots i.on { width: 18px; background: rgb(184,243,60); }
+.bvt-in { animation: bv-in .4s var(--ease) both; }
+.bvt-txt { color: var(--dim); font-size: 15px; line-height: 1.45; margin: 0 0 4px; }`;
   { const st2 = document.createElement('style'); st2.textContent = css2; document.head.appendChild(st2); }
 
-  const L2 = { lane: new Map(), pris: new Map(), breaks: [], speed: 0, want: 26, last: 0, raf: 0, press: null, drag: null, geo: null, firstFill: true };
+  const L2 = { lane: new Map(), pris: new Map(), breaks: [], speed: 0, want: 26, last: 0, raf: 0, press: null, drag: null, geo: null, firstFill: true,
+    pan: null, panDx: 0, fv: 0, userAt: 0, off: 0, bar: null };   // прокрутка рукой: сдвиг за кадр, скорость броска, когда трогали
   const SP = 88;   // шаг ленты
   let root2 = null;
   const ease = t => 1 - Math.pow(1 - t, 3);
@@ -746,6 +782,7 @@
       <div class="bv2-mid"><div class="bv2-nl">Через VPN<span class="num"></span></div><div class="bv2-node"><img class="l" src="brand/mark-lime-hd.png" alt="" draggable="false"><img class="g" src="brand/mark-grey.png" alt="" draggable="false"></div>
         <button class="round" data-act="bv-all" aria-label="Все соединения">${sv('expand')}</button></div>
       <div class="bv2-band"></div>
+      <div class="bv2-bar"><i></i></div>
       <svg class="bv2-lines"><defs><linearGradient id="bv2g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgb(184,243,60)" stop-opacity=".95"/><stop offset="1" stop-color="rgb(150,200,255)" stop-opacity=".55"/></linearGradient></defs><g class="g-ln"></g><g class="g-brk"></g></svg>
     </div>`;
     root2 = el.querySelector('.bv2'); root = null;
@@ -754,8 +791,101 @@
     tick(true);
     const band = root2.querySelector('.bv2-band');
     band.addEventListener('pointerdown', down2);
+    // колесо мыши (и тачпад) крутит ленту вбок
+    band.addEventListener('wheel', e => { e.preventDefault(); L2.panDx -= (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * (e.deltaMode === 1 ? 16 : 1) * .9; L2.userAt = performance.now(); }, { passive: false });
+    const bar = root2.querySelector('.bv2-bar');
+    bar.addEventListener('pointerdown', e => { e.preventDefault(); bar.classList.add('on'); L2.bar = { x: e.clientX, pid: e.pointerId }; L2.userAt = performance.now(); try { bar.setPointerCapture(e.pointerId); } catch (x) { /* нет */ } });
     root2.addEventListener('dragstart', e => e.preventDefault());   // иначе Windows/браузер таскает саму картинку вместо значка
     cancelAnimationFrame(L2.raf); L2.last = 0; L2.raf = requestAnimationFrame(frame);
+    // первый заход — короткое обучение снизу, пока не нажмут «Понял»
+    if (!tourDone()) setTimeout(() => { if (root2 && root2.isConnected && !tourDone() && !(typeof SH !== 'undefined' && SH.open)) tour(0); }, 900);
+  }
+
+  // ---------- обучение: 1) что это за режим, 2) как убрать из VPN, 3) что за «тюрьма» ----------
+  const tourDone = () => { try { return localStorage.getItem('bvTour') === '1'; } catch (e) { return true; } };
+  // копия настоящего экрана, обрезанная по полосе [y0, y1] (в координатах экрана «Без VPN»), высотой H
+  function miniShot(y0, y1, H) {
+    const W = root2.offsetWidth, Hr = root2.offsetHeight, k = Math.min(320 / W, H / (y1 - y0));
+    const box = document.createElement('div'); box.className = 'bvt-mini'; box.style.height = H + 'px';
+    const c = root2.cloneNode(true); c.classList.add('bvt-clone');
+    c.style.width = W + 'px'; c.style.height = Hr + 'px';
+    c.style.transform = `translate(${(-W * k / 2).toFixed(1)}px,${(-y0 * k + (H - (y1 - y0) * k) / 2).toFixed(1)}px) scale(${k.toFixed(4)})`;
+    box.appendChild(c);
+    return { box, c, k };
+  }
+  // где элемент на экране «Без VPN» без учёта того, что шторка чуть уменьшила экран
+  function relRect(el) {
+    const R = root2.getBoundingClientRect(), q = R.width / root2.offsetWidth || 1, r = el.getBoundingClientRect();
+    return { x: (r.left - R.left) / q, y: (r.top - R.top) / q, w: r.width / q, h: r.height / q };
+  }
+  let tourRaf = 0;
+  function tour(n) {
+    cancelAnimationFrame(tourRaf);
+    const cage = relRect(root2.querySelector('.bv2-cage')), band = relRect(root2.querySelector('.bv2-band'));
+    const y0 = cage.y - 6, y1 = band.y + band.h + 4;
+    const scenes = [
+      () => miniShot(y0, y1, 250),
+      () => {   // палец берёт значок с ленты и уносит в тюрьму; связь натягивается и рвётся над решёткой
+        const m = miniShot(y0, y1, 250), c = m.c;
+        const its = [...root2.querySelectorAll('.bv2-it')].map(e => ({ e, r: relRect(e) })).filter(o => o.r.x > 30 && o.r.x + o.r.w < root2.offsetWidth - 30);
+        const pick = its.sort((p, q) => Math.abs(p.r.x + 40 - root2.offsetWidth / 2) - Math.abs(q.r.x + 40 - root2.offsetWidth / 2))[0];
+        if (!pick) return m;
+        const it = L2.lane.get(pick.e.dataset.k), li = it ? [...root2.querySelectorAll('.g-ln path')].indexOf(it.line) : -1;
+        const cIt = c.querySelector(`.bv2-it[data-k="${CSS.escape(pick.e.dataset.k)}"]`); if (cIt) cIt.style.visibility = 'hidden';
+        if (li >= 0) { const pth = c.querySelectorAll('.g-ln path')[li]; pth && pth.remove(); }
+        const node = relRect(root2.querySelector('.bv2-node')), nx = node.x + node.w / 2, ny = node.y + node.h - 4;
+        const gh = document.createElement('div'); gh.className = 'bvt-gh'; gh.innerHTML = pick.e.innerHTML; c.appendChild(gh);
+        const fg = document.createElement('i'); fg.className = 'bvt-fg'; c.appendChild(fg);
+        const ns = 'http://www.w3.org/2000/svg', ln = document.createElementNS(ns, 'path'); ln.setAttribute('class', 'ln tau'); c.querySelector('.g-ln').appendChild(ln);
+        const sp = document.createElementNS(ns, 'circle'); sp.setAttribute('fill', 'none'); sp.setAttribute('stroke', 'rgb(214,226,255)'); sp.setAttribute('stroke-width', '2'); c.querySelector('.g-brk').appendChild(sp);
+        const cg = c.querySelector('.bv2-cage');
+        const sx = pick.r.x, sy = pick.r.y, ex = cage.x + cage.w / 2 - 40, ey = cage.y + cage.h * .55 - 36;
+        const t0 = performance.now(), P = 3600, ez = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+        const step = now => {
+          if (!m.box.isConnected) return;
+          const t = ((now - t0) % P) / P;
+          const mv = ez(Math.max(0, Math.min(1, (t - .14) / .42)));   // 14–56 % — несём
+          const x = sx + (ex - sx) * mv, y = sy + (ey - sy) * mv, held = t > .1 && t < .64, gone = t >= .64;
+          const sc = gone ? Math.max(.4, 1 - (t - .64) * 4) : (held ? 1.06 : 1);
+          gh.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) scale(${sc.toFixed(3)})`;
+          gh.style.opacity = gone ? Math.max(0, 1 - (t - .64) * 5).toFixed(3) : (t < .02 ? '0' : '1');
+          fg.style.transform = `translate3d(${(x + 40).toFixed(1)}px,${(y + 34).toFixed(1)}px,0)`;
+          fg.style.opacity = t < .06 ? (t / .06).toFixed(2) : (t < .62 ? '1' : Math.max(0, 1 - (t - .62) * 8).toFixed(2));
+          cg.classList.toggle('over', t > .5 && t < .66);
+          if (!gone && t > .02) { const lx = x + 40, ly = y + 6, dy = ly - ny; ln.setAttribute('d', `M${lx} ${ly}C${lx} ${ly - dy * .5} ${nx} ${ny + dy * .5} ${nx} ${ny}`); ln.style.opacity = 1; }
+          else ln.style.opacity = 0;
+          const bt = (t - .64) / .2;   // вспышка разрыва
+          if (bt > 0 && bt < 1) { sp.setAttribute('cx', ex + 40); sp.setAttribute('cy', (ey + 6 + ny) / 2); sp.setAttribute('r', 3 + bt * 22); sp.style.opacity = 1 - bt; } else sp.style.opacity = 0;
+          if (cIt) cIt.style.visibility = t > .9 ? 'visible' : 'hidden';
+          if (cIt) cIt.style.opacity = t > .9 ? ((t - .9) * 10).toFixed(2) : '0';
+          tourRaf = requestAnimationFrame(step);
+        };
+        tourRaf = requestAnimationFrame(step);
+        return m;
+      },
+      () => {   // тюрьма крупно: узники бродят, касание по заголовку открывает
+        const m = miniShot(cage.y - 6, cage.y + cage.h + 6, 190);
+        const ch = relRect(root2.querySelector('.bv2-ch .chev'));
+        const tp = document.createElement('i'); tp.className = 'bvt-tap'; tp.style.left = (ch.x + ch.w / 2) + 'px'; tp.style.top = (ch.y + ch.h / 2) + 'px'; m.c.appendChild(tp);
+        return m;
+      },
+    ];
+    const T = [
+      ['Без VPN', 'Здесь видно, что идёт через VPN, а что — через обычный интернет. Банки и российские сервисы лучше пускать напрямую: они работают быстрее и не ругаются на VPN.'],
+      ['Убрать из VPN', 'Внизу — то, что сейчас идёт через VPN. Если что-то из этого VPN не нужно, перетащите значок наверх.'],
+      ['Через обычный интернет', 'Наверху — то, что идёт напрямую, даже когда VPN включён. Нажмите, чтобы посмотреть или вернуть в VPN.'],
+    ];
+    const last = n === scenes.length - 1;
+    sheet(`<div class="bvt-in"><div class="bvt-sc"></div><div class="bvt-dots">${scenes.map((x, i) => `<i class="${i === n ? 'on' : ''}"></i>`).join('')}</div>
+      <h2>${T[n][0]}</h2><p class="bvt-txt">${T[n][1]}</p>
+      <div class="sh-foot"><button class="pill" data-bvt="${last ? 'ok' : n + 1}">${last ? 'Понял' : 'Далее'}</button></div></div>`);
+    const holder = document.querySelector('#sheet .bvt-sc'); if (holder) holder.appendChild(scenes[n]().box);
+    const b = document.querySelector('#sheet [data-bvt]');
+    b && b.addEventListener('click', ev => {
+      ev.stopPropagation(); hapticSel();
+      if (b.dataset.bvt === 'ok') { cancelAnimationFrame(tourRaf); try { localStorage.setItem('bvTour', '1'); } catch (e) { /* нет */ } sheetClose(); }
+      else tour(+b.dataset.bvt);
+    });
   }
   function fit2() {
     if (!root2 || !root2.isConnected) return;
@@ -774,6 +904,8 @@
   }
 
   // данные → лента и тюрьма (раз в 2 с, из tick)
+  // человек ведёт ленту (палец, мышь, полоса, колесо, ещё катится после броска) — лента не едет сама и новые не въезжают
+  const userHolds = (now = performance.now()) => !!(L2.press || L2.drag || L2.pan || L2.bar || L2.fv || now - L2.userAt < 2200);
   function paint2() {
     if (!root2 || !root2.isConnected) return;
     const on = vpnOn(), all = [...BV.svc.values()].sort((a, b) => a.first - b.first);
@@ -789,9 +921,11 @@
     // новые — заезжают слева за последним; при первом заполнении — сразу по всей ширине
     let minX = Infinity; L2.lane.forEach(it => { if (!it.dying) minX = Math.min(minX, it.x); });
     let i = 0;
+    const hold = userHolds() && !L2.firstFill;
     for (const s of band) {
       let it = L2.lane.get(s.key);
       if (it && it.dying) { it.dying = 0; it.el.classList.remove('gone'); }
+      if (!it && hold) { i++; continue; }   // новое подождёт, пока человек отпустит ленту
       if (!it) {
         const el = elOf(`<div class="bv2-it" data-k="${esc(s.key)}">${logo(s)}<span class="bv-nm">${esc(s.type === 'site' ? s.label : s.name)}</span></div>`);
         bandEl.appendChild(el);
@@ -837,16 +971,26 @@
     if (document.hidden) return;
     const g = geo();
     // скорость ленты плавно тянется к цели (нажали — притормаживает, отпустили — разгоняется)
-    L2.speed += ((L2.press || L2.drag ? 0 : L2.want) - L2.speed) * Math.min(1, dt * 4);
+    const touched = userHolds(now);   // человек управляет лентой — сама она стоит, через 2 с после этого снова едет
+    L2.speed += ((touched ? 0 : L2.want) - L2.speed) * Math.min(1, dt * 4);
+    if (!L2.pan) L2.fv *= Math.exp(-2.6 * dt);   // бросок затухает, как в играх
+    if (Math.abs(L2.fv) < 4) L2.fv = 0;
+    const shift = (L2.speed + L2.fv) * dt + L2.panDx; L2.panDx = 0; L2.off += shift;
     // ушёл значок — те, что левее, плавно догоняют и закрывают пустое место
     const ord = [...L2.lane.values()].filter(it => !it.dying).sort((p, q) => q.x - p.x);
     for (let i = 1; i < ord.length; i++) { const gap = ord[i - 1].x - ord[i].x; if (gap > SP + 1) ord[i].x += Math.min(gap - SP, 170 * dt); }
-    let minX = Infinity; L2.lane.forEach(it => { if (!it.dying) minX = Math.min(minX, it.x); });
-    const dragK = L2.drag && L2.drag.k;
+    let minX = Infinity, maxX = -Infinity, live = 0; L2.lane.forEach(it => { if (!it.dying) { minX = Math.min(minX, it.x); maxX = Math.max(maxX, it.x); live++; } });
+    const dragK = L2.drag && L2.drag.k, loop = live * SP > g.bw + SP;   // кольцо — когда значков больше, чем влезает
     L2.lane.forEach((it, k) => {
       if (it.dying && now - it.dying > 450) { it.el.remove(); it.line.remove(); L2.lane.delete(k); return; }
-      it.x += L2.speed * dt;
-      if (it.x > g.bw + 10 && k !== dragK) { it.x = Math.min(minX, 0) - SP; minX = it.x; }   // уехал вправо — встаёт в хвост слева
+      it.x += shift;
+      if (k !== dragK) {
+        if (loop) {   // кольцо длиной во все значки: ушёл за правый край — входит слева, и наоборот
+          const span = live * SP, R = g.bw + 10;
+          while (it.x > R) it.x -= span;
+          while (it.x < R - span) it.x += span;
+        } else if (it.x > g.bw + 10) { it.x = Math.min(minX, 0) - SP; minX = it.x; }   // значков мало — уехал вправо, встаёт в хвост слева
+      }
       it.el.style.transform = `translate3d(${it.x}px,0,0)`;
       // линия к узлу VPN: от верха значка (у взятого — от пальца, тянется как резинка)
       let sx, sy;
@@ -855,10 +999,17 @@
       const ex = g.nx, ey = g.ny, dy = sy - ey;
       it.line.setAttribute('d', `M${sx.toFixed(1)} ${sy.toFixed(1)}C${sx.toFixed(1)} ${(sy - dy * .5).toFixed(1)} ${ex.toFixed(1)} ${(ey + dy * .5).toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`);
       const edge = k === dragK ? 1 : Math.max(0, Math.min(1, Math.min(it.x + 60, g.bw - it.x - 20) / 70));
-      it.line.style.opacity = it.dying || (k === dragK && L2.drag.broken) ? 0 : edge;
-      it.line.classList.toggle('tau', k === dragK && !L2.drag.broken);
-      if (k === dragK) it.line.style.setProperty('--tw', (2.4 - Math.min(1, L2.drag.pull / BREAK) * 1.5).toFixed(2));
+      it.line.style.opacity = it.dying ? 0 : edge;
+      it.line.classList.toggle('tau', k === dragK);
+      if (k === dragK) it.line.style.setProperty('--tw', (2.4 - Math.min(1, L2.drag.pull / 260) * 1.3).toFixed(2));
     });
+    // полоса прокрутки (с мышью): где мы в кольце
+    const barEl = root2.querySelector('.bv2-bar'), span = live * SP;
+    barEl.classList.toggle('has', loop);
+    if (loop) {
+      const tw = barEl.clientWidth, w = Math.max(28, tw * g.bw / span), ph = ((-L2.off % span) + span) % span / span;
+      const th = barEl.firstChild; th.style.width = w + 'px'; th.style.transform = `translate3d(${(ph * (tw - w)).toFixed(1)}px,0,0)`;
+    }
     // узники: медленно бродят, мягко расталкивают друг друга и отталкиваются от стен
     const ps = [...L2.pris.values()];
     for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
@@ -890,19 +1041,47 @@
 
   // ---------- взять значок с ленты и бросить в тюрьму ----------
   function down2(e) {
-    const el = e.target.closest('.bv2-it'); if (!el || e.button > 0) return;
-    const it = L2.lane.get(el.dataset.k); if (!it || it.dying) return;
+    if (e.button > 0) return;
     e.preventDefault();   // без выделения картинки и системного перетаскивания
-    L2.press = { k: it.k, el, x: e.clientX, y: e.clientY, pid: e.pointerId };
-    el.classList.add('press');
-    L2.press.timer = setTimeout(() => { if (L2.press && !L2.drag) start2(e); }, 260);
+    const el = e.target.closest('.bv2-it'), it = el && L2.lane.get(el.dataset.k);
+    L2.fv = 0; L2.userAt = performance.now();   // палец на ленте — она замирает (и бросок гасится)
+    L2.press = { k: it && !it.dying ? it.k : null, el: it && !it.dying ? el : null, x: e.clientX, y: e.clientY, pid: e.pointerId };
+    if (L2.press.el) { el.classList.add('press'); L2.press.timer = setTimeout(() => { if (L2.press && !L2.drag && !L2.pan) start2(e); }, 320); }
   }
   addEventListener('pointermove', e => {
-    if (L2.press && e.pointerId === L2.press.pid && !L2.drag && Math.hypot(e.clientX - L2.press.x, e.clientY - L2.press.y) > 6) start2(e);
+    if (L2.bar && e.pointerId === L2.bar.pid) {   // тянем полосу: вправо — лента едет влево
+      const g = geo(), tw = root2.querySelector('.bv2-bar').clientWidth, span = Math.max(1, L2.lane.size * SP), w = Math.max(28, tw * g.bw / span);
+      L2.panDx -= (e.clientX - L2.bar.x) * span / Math.max(1, tw - w); L2.bar.x = e.clientX; L2.userAt = performance.now(); return;
+    }
+    const pr = L2.press;
+    if (pr && e.pointerId === pr.pid && !L2.drag && !L2.pan) {
+      const dx = e.clientX - pr.x, dy = e.clientY - pr.y;
+      if (Math.hypot(dx, dy) > 7) {
+        if (pr.el && -dy > Math.abs(dx) * .8) start2(e);   // вверх — берём значок
+        else {   // вбок — крутим ленту
+          clearTimeout(pr.timer); if (pr.el) pr.el.classList.remove('press');
+          L2.pan = { pid: pr.pid, x: e.clientX, t: performance.now(), v: 0 };
+        }
+      }
+    }
+    if (L2.pan && e.pointerId === L2.pan.pid) {
+      const now = performance.now(), d = e.clientX - L2.pan.x, dt = Math.max(1, now - L2.pan.t);
+      L2.panDx += d; L2.pan.v = L2.pan.v * .6 + (d / dt * 1000) * .4; L2.pan.x = e.clientX; L2.pan.t = now; L2.userAt = now;
+    }
     if (L2.drag && e.pointerId === L2.drag.pid) move2(e);
   });
-  addEventListener('pointerup', e => { if (L2.press) { clearTimeout(L2.press.timer); L2.press.el.classList.remove('press'); } if (L2.drag) end2(e); L2.press = null; });
-  addEventListener('pointercancel', () => { if (L2.press) { clearTimeout(L2.press.timer); L2.press.el.classList.remove('press'); } if (L2.drag) back2(); L2.press = null; });
+  function up2(cancel, e) {
+    if (L2.bar) { root2 && root2.querySelector('.bv2-bar').classList.remove('on'); L2.bar = null; L2.userAt = performance.now(); }
+    if (L2.press) { clearTimeout(L2.press.timer); if (L2.press.el) L2.press.el.classList.remove('press'); }
+    if (L2.pan) {   // отпустили с разгоном — лента летит дальше и плавно тормозит
+      const v = performance.now() - L2.pan.t > 90 ? 0 : L2.pan.v;
+      L2.fv = Math.max(-4200, Math.min(4200, v)); L2.pan = null; L2.userAt = performance.now();
+    }
+    if (L2.drag) cancel ? back2() : end2(e);
+    L2.press = null;
+  }
+  addEventListener('pointerup', e => up2(false, e));
+  addEventListener('pointercancel', e => up2(true, e));
   function start2(e) {
     const pr = L2.press, it = L2.lane.get(pr.k), s = BV.svc.get(pr.k); if (!it || !s) return;
     clearTimeout(pr.timer); pr.el.classList.remove('press');
@@ -913,7 +1092,6 @@
     it.el.classList.add('hold');
     haptic(); move2(e);
   }
-  const BREAK = 120;   // насколько можно натянуть связь, прежде чем она лопнет
   function breakLine(it) {
     const len = it.line.getTotalLength ? it.line.getTotalLength() : 0, dd = it.line.getAttribute('d');
     if (len <= 20) return;
@@ -927,8 +1105,7 @@
   }
   function move2(e) {
     const d = L2.drag; d.cx = e.clientX; d.cy = e.clientY;
-    d.pull = Math.hypot(d.cx - d.sx, d.cy - d.sy);
-    if (!d.broken && d.pull > BREAK) { breakLine(d.it); d.broken = true; haptic('medium'); }
+    d.pull = Math.hypot(d.cx - d.sx, d.cy - d.sy);   // связь только натягивается: рвётся, когда отпустили над тюрьмой
     d.gh.style.transform = `translate3d(${d.cx - 40}px,${d.cy - 36}px,0) scale(1.06)`;
     const c = d.cage, over = d.cx > c.left && d.cx < c.right && d.cy > c.top && d.cy < c.bottom + 10;
     if (over !== d.over) { d.over = over; root2.querySelector('.bv2-cage').classList.toggle('over', over); if (over) hapticSel(); }
@@ -938,12 +1115,12 @@
     if (!(d.over || d.sy - d.cy > 110)) return back2();   // не донесли — вернуть на ленту
     const { k, gh, it } = d, s = BV.svc.get(k);
     // пустить мимо VPN можно только то, у чего есть адрес сайта (или приложение целиком на телефоне)
-    if (!s || !((s.type === 'app' && !WIN && s.pkg) || (s.hosts && s.hosts.size))) {
+    if (!s || !(wholeApp(s) || (s.hosts && s.hosts.size))) {
       back2(); haptic('err'); toast('У этого соединения нет адреса сайта — его нельзя пустить мимо VPN', 'info'); return;
     }
     L2.drag = null;
     root2.querySelector('.bv2-cage').classList.remove('over');
-    if (!d.broken) breakLine(it);   // не успела лопнуть при натяжении — рвётся сейчас
+    breakLine(it);
     it.line.remove(); it.el.remove(); L2.lane.delete(k);
     root2.querySelector('.bv2-node').classList.remove('hit'); void root2.offsetWidth;
     // значок улетает за решётку и становится узником
