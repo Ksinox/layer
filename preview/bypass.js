@@ -792,6 +792,8 @@
   }
 
   // данные → лента и тюрьма (раз в 2 с, из tick)
+  // человек ведёт ленту (палец, мышь, полоса, колесо, ещё катится после броска) — лента не едет сама и новые не въезжают
+  const userHolds = (now = performance.now()) => !!(L2.press || L2.drag || L2.pan || L2.bar || L2.fv || now - L2.userAt < 2200);
   function paint2() {
     if (!root2 || !root2.isConnected) return;
     const on = vpnOn(), all = [...BV.svc.values()].sort((a, b) => a.first - b.first);
@@ -807,9 +809,11 @@
     // новые — заезжают слева за последним; при первом заполнении — сразу по всей ширине
     let minX = Infinity; L2.lane.forEach(it => { if (!it.dying) minX = Math.min(minX, it.x); });
     let i = 0;
+    const hold = userHolds() && !L2.firstFill;
     for (const s of band) {
       let it = L2.lane.get(s.key);
       if (it && it.dying) { it.dying = 0; it.el.classList.remove('gone'); }
+      if (!it && hold) { i++; continue; }   // новое подождёт, пока человек отпустит ленту
       if (!it) {
         const el = elOf(`<div class="bv2-it" data-k="${esc(s.key)}">${logo(s)}<span class="bv-nm">${esc(s.type === 'site' ? s.label : s.name)}</span></div>`);
         bandEl.appendChild(el);
@@ -855,7 +859,7 @@
     if (document.hidden) return;
     const g = geo();
     // скорость ленты плавно тянется к цели (нажали — притормаживает, отпустили — разгоняется)
-    const touched = L2.press || L2.drag || L2.pan || L2.bar || now - L2.userAt < 2200;   // трогали — стоит, через 2 с снова едет
+    const touched = userHolds(now);   // человек управляет лентой — сама она стоит, через 2 с после этого снова едет
     L2.speed += ((touched ? 0 : L2.want) - L2.speed) * Math.min(1, dt * 4);
     if (!L2.pan) L2.fv *= Math.exp(-2.6 * dt);   // бросок затухает, как в играх
     if (Math.abs(L2.fv) < 4) L2.fv = 0;
