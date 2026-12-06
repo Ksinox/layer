@@ -277,7 +277,7 @@
     if (b && WIN) { const d = nat('appIcon', b) || ''; return d ? `<span class="bv-ty br">${sv('globe')}<img src="${esc(d)}" alt=""></span>` : `<span class="bv-ty" data-ico="${esc(b)}">${sv('globe')}</span>`; }
     return `<span class="bv-ty">${sv('globe')}</span>`;
   }
-  const favSrv = d => (typeof SRV === 'function' ? SRV : (x => x))('/api/favicon?h=' + encodeURIComponent(d));
+  const favSrv = d => (typeof SRV === 'function' ? SRV : (x => x))('/api/favicon?h=' + encodeURIComponent(d) + '&v=2');
   const FAV_NEXT = "var n=+(this.dataset.f||0)+1;this.dataset.f=n;if(n===1)this.src='https://'+this.dataset.d+'/apple-touch-icon.png';else if(n===2)this.src='https://'+this.dataset.d+'/favicon.ico';else this.remove()";
   const tile = (s, o = {}) => `<div class="bv-t${s.bad && !inWell(s) ? ' bad' : ''}${o.team ? ' team' : ''}${BV.busy.has(s.key) ? ' busy' : ''}${o.cls ? ' ' + o.cls : ''}" data-k="${esc(s.key)}">
     ${o.team ? `<span class="bv-lk">${sv('lock')}</span>` : ''}${o.chk ? `<span class="bv-chk">${sv('check')}</span>` : ''}
