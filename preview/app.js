@@ -3718,6 +3718,7 @@ function appInit() {
   PF._ev = o => {
     if (S.vpnSim) return;   // превью: показываем состояние VPN для примера — настоящие события не мешают
     const was = S.vpn.state; S.vpn = Object.assign({}, S.vpn, o);
+    if (o.state && o.err === undefined) delete S.vpn.err;   // причина прошлой ошибки к новому состоянию не прилипает
     if (o.state && o.state !== was) {
       if (o.state === 'on') { haptic('ok'); giftWowArm(); }
       if (o.state === 'error') { haptic('err'); toast(o.err || 'Не удалось подключиться', 'alert'); }
@@ -3755,12 +3756,14 @@ const appVpnOk = () => S.me && S.me.sub && (S.me.user.is_admin ? S.me.sub.has_ke
 const appHere = () => !S.stack.length && (S.tab === 'home' || S.tab === 'today');
 function appClock(t) { const s = Math.max(0, Math.floor((Date.now() - t) / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60;
   return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); }
+/* почему не включился — словами службы/телефона («Сначала отключите AmneziaVPN»), а не общей фразой */
+const appErr = () => esc((S.vpn && S.vpn.err) || 'Не удалось подключиться');
 function appSt() {
   const v = S.vpn, st = v.state;
   const quiet = st === 'on' && !v.hs && v.since && Date.now() - v.since > 12000;   // туннель поднят, а сервер так и не ответил
   const cls = st === 'on' && !quiet ? 'on' : st === 'connecting' || quiet ? 'new' : '';
   const tx = st === 'on' ? (quiet ? 'Сервер не отвечает' : `<span>VPN включён · <span class="num">${appClock(v.since || Date.now())}</span></span>`)
-    : st === 'connecting' ? 'Подключение…' : st === 'error' ? 'Не удалось подключиться' : 'VPN выключен';
+    : st === 'connecting' ? 'Подключение…' : st === 'error' ? appErr() : 'VPN выключен';
   return { cls, tx, on: st === 'on' || st === 'connecting' };
 }
 /* у админа внизу таб-капсула — VPN этого телефона строкой на «Сегодня» */
@@ -4281,8 +4284,9 @@ Object.assign(A, {
   'ap-sim-vpn': el => { const k = el.dataset.k; sheetClose();
     if (!k) { S.vpnSim = null; S.vpn = appJ('vpnState', { state: 'off' }); }
     else { S.vpnSim = k; const now = Date.now();
-      S.vpn = k === 'quiet' ? { state: 'on', since: now - 20000, hs: 0 } : k === 'on' ? { state: 'on', since: now - 754000, hs: now } : { state: k, since: 0 };
-      if (k === 'error') toast('Не удалось подключиться', 'alert'); }
+      S.vpn = k === 'quiet' ? { state: 'on', since: now - 20000, hs: 0 } : k === 'on' ? { state: 'on', since: now - 754000, hs: now }
+        : k === 'error' ? { state: k, since: 0, err: 'Сначала отключите AmneziaVPN' } : { state: k, since: 0 };
+      if (k === 'error') toast(S.vpn.err, 'alert'); }
     S.stack.splice(0).forEach(t => t.el.remove()); syncBack(); appHomeBack(); },
   'ap-sim-off': () => { sheetClose(); setTimeout(() => toast('Нет связи с сервером', 'alert'), 300); },
   'ap-sim-dev': () => { sheetClose(); setTimeout(() => appDevPick(true), 320); },
